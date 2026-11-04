@@ -84,7 +84,8 @@ hay errores nuevos de conexión.
 3. Ejecutar el script de backup solo después de corregir la causa. Confirmar que
    el dump nuevo pasa su validación y que la señal se envía al final.
 4. Verificar también el último objeto externo de R2. Si falta o está dañado,
-   ejecutar el backup manual de Dokploy y repetir una restauración aislada.
+   revisar `/opt/backups/creacontenidos/r2.env`, volver a correr
+   `/opt/backups/creacontenidos/backup_db.sh` y repetir una restauración aislada.
 
 **Salida**: dump local válido, objeto externo reciente y heartbeat recuperado. El
 objetivo sigue siendo RPO de 24 horas.

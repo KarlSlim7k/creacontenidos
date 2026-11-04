@@ -13,10 +13,12 @@ El VPS ejecuta `/opt/backups/creacontenidos/backup_db.sh` todos los días a las
 `ops/backup_db.sh`.
 
 El script conserva 14 días, usa `umask 077`, mantiene el directorio y el script
-en `700`, los dumps y el log en `600`, escribe primero a un archivo temporal y
-solo publica el dump después de que `gzip -t` lo valida. Si existe
-`/opt/backups/creacontenidos/heartbeat-url`, notifica esa URL únicamente después
-de completar la validación y la retención.
+en `700`, los dumps, `r2.env` y el log en `600`, escribe primero a un archivo
+temporal y solo publica el dump después de que `gzip -t` lo valida. En la misma
+corrida sube el dump validado a Cloudflare R2 y aplica retención de 14 objetos.
+Si existe `/opt/backups/creacontenidos/heartbeat-url`, notifica esa URL
+únicamente después de completar la validación local, la subida a R2 y la
+retención.
 
 Comprobación local del script, sin Docker ni red reales:
 
@@ -26,20 +28,21 @@ ops/check-backup.sh
 
 ## Copia externa
 
-Configurar en Dokploy un Destination S3 limitado al bucket de respaldos. Para el
-compose `creacontenidos`, crear un backup con estos valores:
+No usar la función nativa de Backups/Destinations S3 de Dokploy: `dokploy`
+registra el comando `rclone` completo (incluyendo `--s3-access-key-id` y
+`--s3-secret-access-key`) en texto plano en `docker logs dokploy`.
 
-- tipo: `compose` / PostgreSQL;
-- servicio: `db`;
-- base: `crea_command_center`;
-- horario: `30 3 * * *` UTC, separado 15 minutos del backup local;
-- prefijo: `creacontenidos/postgres`;
-- retención: 14 objetos (`keepLatestCount=14`);
-- estado: habilitado.
+En su lugar, `ops/backup_db.sh` lee las credenciales desde:
 
-Después de guardarlo, ejecutar **Test/Manual Backup** y confirmar que Dokploy
-lista el objeto en el bucket. No se considera configurado solo porque exista la
-tarea: debe existir y poder descargarse al menos un objeto.
+```text
+/opt/backups/creacontenidos/r2.env
+```
+
+(`karol:karol`, modo `600`, fuera de Git y de Dokploy) con las claves
+`R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_PREFIX`, `R2_ACCESS_KEY_ID` y
+`R2_SECRET_ACCESS_KEY`, sube el `.sql.gz` a R2 con `boto3` (forzando IPv4 por
+la lista blanca del token) y conserva los 14 objetos más recientes bajo
+`R2_PREFIX`.
 
 Objeto verificado el 1 de agosto de 2026:
 `creacontenidosapp-creacontenidos-909nii_db/creacontenidos/postgres/2026-08-01T22-05-38-378Z.sql.gz`

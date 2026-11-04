@@ -8,7 +8,7 @@
 FROM node:22-slim AS web-builder
 WORKDIR /app/apps/web
 COPY apps/web/package*.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY apps/web ./
 RUN npm run build
 
@@ -18,7 +18,7 @@ RUN npm run build
 FROM node:22-slim AS admin-builder
 WORKDIR /app/apps/admin
 COPY apps/admin/package*.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 COPY apps/admin ./
 RUN npm run build
 
@@ -33,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 
 # Instalar deps primero para cachear la capa mientras el código cambia.
 COPY apps/api/package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
 # Código del API + frontends que server.js sirve (../../web/dist, ../../admin).
 COPY apps/api ./
