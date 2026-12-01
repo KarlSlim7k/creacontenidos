@@ -141,8 +141,12 @@ body.theme-estudio .eyebrow { color: var(--accent); }
   white-space: nowrap;
 }
 
-.cofre-divider { width: 100%; height: 30px; display: block; }
-.cofre-divider polygon { fill: var(--brand); }
+.cofre-divider { width: 100%; height: 42px; display: block; }
+@media (min-width: 768px) { .cofre-divider { height: 54px; } }
+.cofre-divider .cofre-ridge-bg { fill: var(--sponsor); opacity: 0.36; }
+.cofre-divider .cofre-massif { fill: var(--brand); }
+.cofre-divider .cofre-shadow { fill: var(--text); opacity: 0.16; }
+.cofre-divider .cofre-horizon { stroke: var(--accent); stroke-width: 1.5; opacity: 0.85; }
 
 .ed-nav {
   display: flex;
