@@ -103,6 +103,8 @@ services:
   competitor-scraper:
     build:
       context: ./apps/competitor-scraper
+    # tini como PID 1: recoge los subprocesos huérfanos de Chromium (Node no lo hace).
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: production
