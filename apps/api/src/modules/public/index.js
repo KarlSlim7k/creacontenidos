@@ -314,4 +314,47 @@ router.get('/images/:id', async (req, res, next) => {
   }
 });
 
+// GET /api/public/magazines — revistas digitales y piezas publicadas desde CREA-Studio.
+router.get('/magazines', async (req, res, next) => {
+  try {
+    const { limit, offset } = pagination(req.query);
+    const { rows } = await pool.query(
+      `SELECT slug, title, summary, route, format, cover_image_id, jsonb_array_length(pages) AS page_count, published_at
+       FROM studio_magazines
+       WHERE status = 'published'
+       ORDER BY published_at DESC
+       LIMIT $1 OFFSET $2`,
+      [limit, offset]
+    );
+    res.json(rows.map((r) => ({
+      ...r,
+      cover_image_url: r.cover_image_id ? `/api/public/images/${r.cover_image_id}` : null,
+    })));
+  } catch (err) {
+    if (err && err.code === '42P01') return res.json([]);
+    next(err);
+  }
+});
+
+// GET /api/public/magazines/:slug — revista digital publicada; 404 si no existe o está retirada.
+router.get('/magazines/:slug', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT slug, title, summary, route, format, cover_image_id, pages, published_at
+       FROM studio_magazines
+       WHERE slug = $1 AND status = 'published'`,
+      [req.params.slug]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Revista no encontrada' });
+    const row = rows[0];
+    res.json({
+      ...row,
+      cover_image_url: row.cover_image_id ? `/api/public/images/${row.cover_image_id}` : null,
+    });
+  } catch (err) {
+    if (err && err.code === '42P01') return res.status(404).json({ error: 'Revista no encontrada' });
+    next(err);
+  }
+});
+
 module.exports = router;

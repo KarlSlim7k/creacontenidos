@@ -427,6 +427,21 @@ export interface NewsletterSelectionItem {
   hasLevel3: boolean;
 }
 
+export interface StudioMagazineItem {
+  id: number;
+  studio_publication_id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  route: string;
+  format: string;
+  page_count: number;
+  contains_simulated: boolean;
+  status: 'published' | 'withdrawn';
+  published_at: string;
+  updated_at: string;
+}
+
 export interface AdminData {
   ideas: Idea[] | null;
   proposalsByKey: Record<string, Proposal[]>;
@@ -455,6 +470,7 @@ export interface AdminData {
   myProfile: MyProfile | null;
   editorialSettings: EditorialSettings | null;
   trustedDevices: TrustedDevice[] | null;
+  studioMagazines: StudioMagazineItem[] | null;
 }
 
 export type Screen =
@@ -675,7 +691,7 @@ export function initialData(): AdminData {
     newsletterSettings: null, newsletterEvents: null, services: null, roleModules: null, leads: null,
     distLog: null, distChannels: null, competitors: null, radarSources: null, radarStats: null,
     topicSummary: null, siteMetrics: null, fbAccounts: null,
-    myProfile: null, editorialSettings: null, trustedDevices: null,
+    myProfile: null, editorialSettings: null, trustedDevices: null, studioMagazines: null,
   };
 }
 
@@ -1128,6 +1144,7 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
     fetchInto('/api/admin/social', 'socialPosts');
   } else if (screen === 'publicadas') {
     loadProposals('published', 'status=published');
+    fetchInto('/api/studio/admin/magazines', 'studioMagazines');
   } else if (screen === 'configuracion') {
     // Roles no-director solo ven Integraciones y Perfil (ver renderConfiguracion) — un
     // configTab heredado ('usuarios' por default) no debe disparar fetches director-only.

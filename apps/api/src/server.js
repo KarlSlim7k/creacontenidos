@@ -19,6 +19,7 @@ const socialRouter = require('./modules/social');
 const newsletterRouter = require('./modules/newsletter');
 const telegramRouter = require('./modules/telegram');
 const signalsRouter = require('./modules/signals');
+const studioRouter = require('./modules/studio');
 const { startNewsletterCron } = require('./lib/newsletter-cron');
 const { startListeningCron } = require('./lib/listening-cron');
 const { startSocialFacebookCron } = require('./lib/social-facebook-cron');
@@ -83,6 +84,7 @@ app.use(cors(config.corsOrigin ? { origin: config.corsOrigin.split(',') } : unde
 // global para que su límite de payload propio (512kb, ver modules/signals/
 // index.js) aplique de verdad y no herede el de 100kb por accidente (R2-12).
 app.use('/api/signals', signalsRouter);
+app.use('/api/studio', studioRouter);
 
 app.use(express.json({ limit: '100kb' }));
 
@@ -102,6 +104,14 @@ app.get('/sitemap.xml', async (req, res, next) => {
     for (const r of rows) {
       const loc = xmlEsc(base + '/notas/' + encodeURIComponent(r.slug));
       const lastmod = r.published_at ? `<lastmod>${new Date(r.published_at).toISOString()}</lastmod>` : '';
+      urls.push(`<url><loc>${loc}</loc>${lastmod}</url>`);
+    }
+    const { rows: magazines } = await pool.query(
+      "SELECT slug, published_at FROM studio_magazines WHERE status = 'published' ORDER BY published_at DESC LIMIT 1000"
+    ).catch(() => ({ rows: [] }));
+    for (const mag of magazines) {
+      const loc = xmlEsc(base + '/revistas/' + encodeURIComponent(mag.slug));
+      const lastmod = mag.published_at ? `<lastmod>${new Date(mag.published_at).toISOString()}</lastmod>` : '';
       urls.push(`<url><loc>${loc}</loc>${lastmod}</url>`);
     }
     for (const author of new Set(rows.map((r) => r.author_name).filter(Boolean))) {

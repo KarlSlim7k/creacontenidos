@@ -1,0 +1,62 @@
+---
+import EditorialLayout from '../../layouts/EditorialLayout.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import { creaApi, ApiError, OFFLINE_STATE, type StudioMagazine } from '../../lib/api';
+import { fechaLarga } from '../../lib/format';
+
+const slug = Astro.params.slug || '';
+let magazine: StudioMagazine | null = null;
+let fail: { title: string; body: string } | null = null;
+
+try {
+  magazine = await creaApi<StudioMagazine>('/api/public/magazines/' + encodeURIComponent(slug));
+} catch (err) {
+  Astro.response.status = err instanceof ApiError && err.status === 404 ? 404 : 502;
+  fail = err instanceof ApiError && err.status === 404
+    ? { title: 'No encontramos esta revista', body: 'Puede que haya sido retirada o que el enlace esté incompleto.' }
+    : OFFLINE_STATE;
+}
+---
+<EditorialLayout
+  title={magazine ? magazine.title : (fail ? fail.title : 'Revista digital')}
+  description={magazine ? (magazine.summary || 'Edición digital de PubliRevista y CREA Contenidos.') : 'Revista digital en CREA Contenidos.'}
+  ogType="article"
+  ogImage={magazine?.cover_image_url ? ('https://crea-contenidos.com' + magazine.cover_image_url) : undefined}
+>
+  <main class="container narrow" style="padding-top:28px;padding-bottom:44px;">
+    {fail ? (
+      <EmptyState title={fail.title} body={fail.body} cta={{ href: '/revistas', label: 'Ver revistas' }} />
+    ) : magazine && (
+      <>
+        <a href="/revistas" class="eyebrow" style="display:inline-block;margin-bottom:10px;">
+          ← REVISTAS DIGITALES
+        </a>
+        <h1 style="font-size:32px;line-height:1.2;margin:0 0 10px;">{magazine.title}</h1>
+        {magazine.summary && <p style="font-size:15px;color:var(--text-mute);line-height:1.6;margin:0 0 14px;">{magazine.summary}</p>}
+        <p style="font-size:12px;color:var(--text-mute);border-bottom:0.5px solid var(--line);padding-bottom:16px;margin:0 0 24px;">
+          Publicado el {fechaLarga(magazine.published_at)} · {(magazine.pages ?? []).length} páginas
+        </p>
+
+        <div class="mag-pages">
+          {(magazine.pages ?? []).map((p, idx) => (
+            <article class="mag-page">
+              <div class="eyebrow" style="margin-bottom:6px;">PÁGINA {p.order || idx + 1}</div>
+              {p.title && <h2 style="font-size:22px;margin:0 0 4px;">{p.title}</h2>}
+              {p.subtitle && <p style="font-size:14px;color:var(--text-mute);margin:0 0 12px;">{p.subtitle}</p>}
+              {p.imageUrl && (
+                <img src={p.imageUrl} alt={p.alt || p.title || `Página ${idx + 1}`} loading={idx === 0 ? 'eager' : 'lazy'} class="mag-img" />
+              )}
+              {p.transcription && <p style="font-size:15px;line-height:1.7;margin:12px 0 0;white-space:pre-wrap;">{p.transcription}</p>}
+            </article>
+          ))}
+        </div>
+      </>
+    )}
+  </main>
+</EditorialLayout>
+
+<style>
+  .mag-pages { display: grid; gap: 28px; }
+  .mag-page { background: #fff; border: 0.5px solid var(--line); border-radius: 10px; padding: 20px; }
+  .mag-img { width: 100%; max-height: 760px; object-fit: contain; background: #f3f1ea; border-radius: 6px; display: block; }
+</style>

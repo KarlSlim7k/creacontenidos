@@ -664,6 +664,7 @@ adminRouter.get('/integrations', requireAuth, async (req, res, next) => {
       { name: 'WordPress', desc: 'Publicación del sitio', connected: Boolean(process.env.WORDPRESS_URL) },
       { name: 'Meta', desc: 'Publicación en Facebook', connected: Boolean(process.env.FACEBOOK_PAGE_ID && process.env.FACEBOOK_PAGE_ACCESS_TOKEN) },
       { name: 'ElevenLabs', desc: 'Generación de audio', connected: Boolean(process.env.ELEVENLABS_API_KEY) },
+      { name: 'CREA-Studio', desc: 'Publicación de artículos y revistas digitales', connected: Boolean(process.env.CREA_STUDIO_PUBLISH_KEY) },
     ]);
   } catch (err) {
     next(err);

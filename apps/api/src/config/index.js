@@ -36,6 +36,7 @@ module.exports = {
   jwtSecret: process.env.JWT_SECRET,
   totpEncryptionKey,
   nousPortalKey: process.env.NOUS_PORTAL_API_KEY,
+  studioPublishKey: process.env.CREA_STUDIO_PUBLISH_KEY || '',
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
   telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || '',
   telegramDirectorChatIds: String(process.env.TELEGRAM_DIRECTOR_CHAT_IDS || '').split(',').map((id) => id.trim()).filter(Boolean).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0),

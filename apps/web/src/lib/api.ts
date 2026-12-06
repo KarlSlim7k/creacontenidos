@@ -108,3 +108,26 @@ export interface Author {
   article_count: number;
   sections: string[];
 }
+
+export interface StudioMagazinePage {
+  order: number;
+  title?: string;
+  subtitle?: string;
+  alt?: string;
+  transcription?: string;
+  imageId?: string | null;
+  imageUrl?: string | null;
+}
+
+export interface StudioMagazine {
+  slug: string;
+  title: string;
+  summary: string;
+  route: string;
+  format: string;
+  cover_image_id: string | null;
+  cover_image_url: string | null;
+  page_count?: number;
+  pages?: StudioMagazinePage[];
+  published_at: string;
+}

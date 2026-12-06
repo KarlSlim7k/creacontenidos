@@ -1,5 +1,5 @@
 // CREA Panel Admin — pantallas Producciones (social embeds) y Publicadas.
-import { state, type SocialPost, type Proposal } from '../store';
+import { state, type SocialPost, type Proposal, type StudioMagazineItem } from '../store';
 import { esc, loadingCard, errorCard, relativeTime, badge, paginateRows, renderPager, safeHttpUrl } from '../util';
 import { icon, type IconName } from '../icons';
 
@@ -263,10 +263,25 @@ export function renderPublicadas(): string {
       </span>
     </div>`
   ).join('');
+  const studioMagazines = state.data.studioMagazines;
+  const magRows = (studioMagazines || []).map((m: StudioMagazineItem) =>
+    `<div class="padmin-row" style="flex-wrap:wrap;gap:8px;">
+      <div style="min-width:0;">
+        <p class="padmin-row-title">${esc(m.title)} ${badge(m.status === 'published' ? 'publicado' : 'inactivo', m.status === 'published' ? 'Publicada' : 'Retirada')}</p>
+        <p class="padmin-row-meta">/revistas/${esc(m.slug)} · ${m.page_count} págs · ${esc(m.route)}${m.contains_simulated ? ' · incluye contenido simulado' : ''}</p>
+      </div>
+      <span style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${m.status === 'published' ? `<a href="/revistas/${encodeURIComponent(m.slug)}" target="_blank" rel="noopener noreferrer" class="padmin-btn-sm padmin-btn-outline" style="text-decoration:none;">Ver</a>` : ''}
+        ${state.user!.role === 'director' ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="toggle-studio-magazine" data-id="${m.id}" data-status="${m.status === 'published' ? 'withdrawn' : 'published'}">${m.status === 'published' ? 'Retirar' : 'Republicar'}</button>` : ''}
+      </span>
+    </div>`
+  ).join('');
   return `<div>
     <h1 class="padmin-h1">Publicadas</h1>
-    <p class="padmin-lede">Notas visibles en el sitio. "Editar" la regresa a borrador y sale del sitio hasta que se vuelva a publicar tras pasar por revisión.</p>
+    <p class="padmin-lede">Notas visibles en el sitio (incluidas las enviadas desde CREA-Studio). "Editar" la regresa a borrador y sale del sitio hasta que se vuelva a publicar tras pasar por revisión.</p>
     <div class="padmin-card">${rows || '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay notas publicadas.</p></div>'}</div>
+    <p class="padmin-section-title" style="margin-top:24px;">Revistas digitales y piezas de CREA-Studio</p>
+    <div class="padmin-card">${studioMagazines == null ? '<div class="padmin-row"><p class="padmin-row-meta">Cargando revistas de CREA-Studio…</p></div>' : (magRows || '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay revistas publicadas desde CREA-Studio.</p></div>')}</div>
     ${renderDeletePublishedModal()}
   </div>`;
 }

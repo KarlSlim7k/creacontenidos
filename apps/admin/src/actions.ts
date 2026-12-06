@@ -486,6 +486,17 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   'toggle-mobile-nav': () => setState({ mobileNavOpen: !state.mobileNavOpen }),
   'delete-borrador': (el) => submitDeleteBorrador(Number(attr(el, 'data-id'))),
   'reopen-published': (el) => submitReopenPublished(Number(attr(el, 'data-id'))),
+  'toggle-studio-magazine': (el) => {
+    const id = Number(attr(el, 'data-id'));
+    const nextStatus = attr(el, 'data-status') as 'published' | 'withdrawn';
+    adminApi<any>(`/api/studio/admin/magazines/${id}/status`, { method: 'PATCH', body: { status: nextStatus } })
+      .then((updated) => {
+        const list = (state.data.studioMagazines || []).map((m) => (m.id === id ? updated : m));
+        setData({ studioMagazines: list });
+        setState({ successMsg: nextStatus === 'withdrawn' ? 'Revista retirada del portal.' : 'Revista publicada nuevamente.' });
+      })
+      .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
+  },
   'open-delete-published': (el) => setState({ deletePublishedId: Number(attr(el, 'data-id')), deletePublishedError: null }),
   'close-delete-published': () => setState({ deletePublishedId: null, deletePublishedError: null }),
   'confirm-delete-published': (el) => submitDeletePublished(Number(attr(el, 'data-id'))),
