@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Check ejecutable del puente CREA-Studio -> portal (/api/studio). Sin red ni APIs de pago.
-// Cubre: clave antes de leer el cuerpo, límite de 32 MB, bloqueo de reenvíos que pisarían
-// ediciones (PORTAL_EDITED) o retiros (PORTAL_WITHDRAWN) del portal y GET /publications/:id.
+// Cubre: artículos a Aprobación (con aviso a directores) y revistas directas, clave antes de
+// leer el cuerpo, límite de 32 MB, bloqueo de reenvíos que pisarían ediciones (PORTAL_EDITED)
+// o retiros (PORTAL_WITHDRAWN) del portal y GET /publications/:id.
 // Uso: node scripts/check-studio-bridge.js   (requiere Postgres arriba)
 const assert = require('node:assert');
+const crypto = require('node:crypto');
+const net = require('node:net');
+const webpush = require('web-push');
 const {
-  runMigrate, runSeed, createPool, startApi, stopApi, waitForHealth,
+  sleep, runMigrate, runSeed, createPool, startApi, stopApi, waitForHealth,
   login, auth, patchJson,
 } = require('./lib/check-helpers');
 
@@ -17,6 +21,14 @@ const ARTICLE_ID = `check-studio-art-${RUN}`;
 const MAG_ID = `check-studio-mag-${RUN}`;
 const BIG_ID = `check-studio-big-${RUN}`;
 const IMAGE_PROMPT = 'check-studio-bridge'; // marca las imágenes creadas, para limpiarlas
+const PUSH_PATH = 'check-studio-bridge-push';
+
+// Receptor local de Web Push: cuenta conexiones y las corta (el envío falla a propósito).
+function startPushSink() {
+  const sink = { hits: 0 };
+  sink.server = net.createServer((socket) => { sink.hits += 1; socket.destroy(); });
+  return new Promise((resolve) => sink.server.listen(0, '127.0.0.1', () => resolve(sink)));
+}
 
 const image = (bytes = 64) => ({
   mimeType: 'image/png', dataBase64: Buffer.alloc(bytes, 7).toString('base64'), prompt: IMAGE_PROMPT,
@@ -65,6 +77,7 @@ async function cleanup(pool) {
   await pool.query('DELETE FROM studio_magazines WHERE studio_publication_id = ANY($1)', [ids]);
   await pool.query('DELETE FROM content_proposals WHERE studio_publication_id = ANY($1)', [ids]);
   await pool.query('DELETE FROM generated_images WHERE prompt = $1', [IMAGE_PROMPT]);
+  await pool.query('DELETE FROM push_subscriptions WHERE endpoint LIKE $1', [`%${PUSH_PATH}%`]);
 }
 
 async function main() {
@@ -76,7 +89,11 @@ async function main() {
   runSeed();
 
   const pool = createPool();
-  const server = startApi({ port: PORT, env: { CREA_STUDIO_PUBLISH_KEY: KEY } });
+  const sink = await startPushSink();
+  const vapid = webpush.generateVAPIDKeys();
+  const server = startApi({ port: PORT, env: {
+    CREA_STUDIO_PUBLISH_KEY: KEY, VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey,
+  } });
   const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
   const proposalRow = () => one('SELECT * FROM content_proposals WHERE studio_publication_id = $1', [ARTICLE_ID]);
   const magRow = () => one('SELECT * FROM studio_magazines WHERE studio_publication_id = $1', [MAG_ID]);
@@ -97,13 +114,29 @@ async function main() {
     is(missing.status, 200, 'not_found responde 200');
     is(missing.body, { ok: true, status: 'not_found', publicUrl: null, reviewComment: null });
 
-    // --- Artículo: publicar y reenviar sin ediciones ---
+    // Suscripción push del director, apuntando al receptor local.
+    await pool.query(
+      `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
+       SELECT id, $1, $2, $3 FROM users WHERE email = 'director@crearcontenidos.com'`,
+      [
+        `https://127.0.0.1:${sink.server.address().port}/${PUSH_PATH}-${RUN}`,
+        crypto.createECDH('prime256v1').generateKeys().toString('base64url'),
+        crypto.randomBytes(16).toString('base64url'),
+      ]
+    );
+    const publicArticle = async () => (await fetch(`${BASE}/api/public/articles/${ARTICLE_ID}`)).status;
+
+    // --- Artículo: entra a Aprobación ---
     const first = await publish(article);
-    is(first.status, 200, `primera publicación → 200 (${JSON.stringify(first.body)})`);
-    is(first.body.status, 'published');
+    is(first.status, 200, `primer envío → 200 (${JSON.stringify(first.body)})`);
+    is(first.body.status, 'en_revision');
     const publicUrl = `/notas/${ARTICLE_ID}`;
     is(first.body.publicUrl, publicUrl);
-    is(await statusOf(ARTICLE_ID), { ok: true, status: 'published', publicUrl, reviewComment: null });
+    is(await statusOf(ARTICLE_ID), { ok: true, status: 'en_revision', publicUrl, reviewComment: null });
+    is(await publicArticle(), 404, 'en revisión no se ve en la API pública');
+    is((await proposalRow()).published_at, null, 'alta sin published_at');
+    for (let i = 0; i < 50 && !sink.hits; i += 1) await sleep(100);
+    is(sink.hits, 1, 'avisa por push al director, y el fallo del envío no afecta la respuesta');
     is((await publish(article)).status, 200, 'reenvío sin ediciones → 200');
     // Sin portada se conserva la anterior: el hash debe salir de la fila real, no del payload.
     const { coverImage, ...noCover } = article;
@@ -113,7 +146,7 @@ async function main() {
     // Retirado por Studio: queda en borrador y Studio puede volver a publicarlo.
     is((await withdraw(ARTICLE_ID)).body, { ok: true, withdrawn: 1 });
     is((await statusOf(ARTICLE_ID)).status, 'borrador');
-    is((await publish(article)).status, 200, 'republicar lo retirado por Studio → 200');
+    is((await publish(article)).body.status, 'en_revision', 'lo retirado por Studio se puede reenviar');
 
     // --- Flujo del portal (reopen → draft → revisión → publicar) ---
     const { id } = await proposalRow();
@@ -136,12 +169,33 @@ async function main() {
     const submit = () => step(patchJson(BASE, `${editorial}/submit-review`, director), 'submit-review');
     const approve = () => step(patchJson(BASE, `${editorial}/publish`, director, { origin: 'Asistido por IA' }), 'publish');
 
+    const queue = await (await fetch(`${BASE}/api/editorial/proposals?status=en_revision`, { headers: auth(director) })).json();
+    is(queue.find((p) => p.id === id).external_source, 'crea-studio', 'Aprobación sabe que viene de Studio');
+    await approve();
+    is(await publicArticle(), 200, 'aprobado → visible');
+    is(await statusOf(ARTICLE_ID), { ok: true, status: 'published', publicUrl, reviewComment: null });
+    const { published_at: publishedAt } = await proposalRow();
+    ok(publishedAt, 'aprobar asigna published_at');
+
+    // Reenviar algo publicado sin editar: vuelve a la cola y deja de verse hasta aprobarlo.
+    is((await publish(article)).body.status, 'en_revision', 'aprobar no cuenta como edición');
+    is(await publicArticle(), 404, 'reenviado → deja de verse');
+    is((await proposalRow()).published_at, publishedAt, 'el reenvío conserva published_at, como reopen');
+
+    // Devuelto por el director sin editar: Studio puede reenviar.
+    const giveBack = () => step(patchJson(BASE, `${editorial}/return`, director, { comment: 'Falta la fuente', reason_code: 'dato_incorrecto' }), 'return');
+    await giveBack();
+    is(await statusOf(ARTICLE_ID), { ok: true, status: 'borrador', publicUrl, reviewComment: 'Falta la fuente' });
+    is((await publish(article)).body.status, 'en_revision', 'devuelto sin editar → reenvío');
+
+    // Reabrir y pasar por el editor sin cambiar nada tampoco cuenta.
+    await approve();
     await reopen();
     await saveDraft();
     await submit();
-    is((await statusOf(ARTICLE_ID)).status, 'en_revision');
     await approve();
-    is((await publish(article)).status, 200, 'aprobar/republicar sin editar no cuenta como edición');
+    is((await publish(article)).status, 200, 'reopen + guardar sin cambios + aprobar no cuenta como edición');
+    await approve();
 
     // Edición real: se bloquea el reenvío y el contenido queda intacto.
     await reopen();
@@ -156,11 +210,12 @@ async function main() {
     is((await statusOf(ARTICLE_ID)).status, 'borrador');
 
     await submit();
-    await step(patchJson(BASE, `${editorial}/return`, director, { comment: 'Falta la fuente', reason_code: 'dato_incorrecto' }), 'return');
-    is(await statusOf(ARTICLE_ID), { ok: true, status: 'borrador', publicUrl, reviewComment: 'Falta la fuente' });
+    await giveBack();
+    is((await publish(article)).body.code, 'PORTAL_EDITED', 'editado y devuelto: sigue bloqueado');
     await submit();
     await approve();
     is((await publish(article)).body.code, 'PORTAL_EDITED', 'sigue bloqueado aunque ya esté publicado');
+    is(await publicArticle(), 200, 'el 409 no saca la nota del sitio');
 
     // Fila anterior a la migración (sin hash): se trata como no editada.
     await pool.query('UPDATE content_proposals SET studio_content_hash = NULL WHERE id = $1', [id]);
@@ -170,7 +225,7 @@ async function main() {
     // --- Revista: quién la retiró decide si Studio puede republicar ---
     const mag = await publish(magazine(MAG_ID));
     is(mag.status, 200, `revista → 200 (${JSON.stringify(mag.body)})`);
-    is(mag.body.status, 'published');
+    is(mag.body.status, 'published', 'las revistas siguen directas');
     const magUrl = `/revistas/${MAG_ID}`;
     is(await statusOf(MAG_ID), { ok: true, status: 'published', publicUrl: magUrl, reviewComment: null });
     const { id: magId } = await magRow();
@@ -219,6 +274,7 @@ async function main() {
     console.log(`\n✔ check-studio-bridge pasó (${n} asserts).`);
   } finally {
     await stopApi(server);
+    sink.server.close();
     await cleanup(pool);
     await pool.end();
   }

@@ -15,7 +15,7 @@ function renderReviewList(piecesInReview: Proposal[]): string {
     }).join('');
     return `<div style="padding:16px 18px;border-bottom:0.5px solid var(--line-soft);">
       <div class="padmin-review-head">
-        <div><p class="padmin-row-title" style="font-size:14px;">${esc(p.title)}</p><p class="padmin-row-meta">${esc(p.section || '')}</p></div>
+        <div><p class="padmin-row-title" style="font-size:14px;">${esc(p.title)}</p><p class="padmin-row-meta">${esc(p.section || '')}${p.external_source === 'crea-studio' ? ' · CREA-Studio' : ''}</p></div>
         <div class="padmin-review-actions">
           <button type="button" class="padmin-btn-sm padmin-btn-brand" data-action="approve-piece" data-id="${p.id}" ${selected ? '' : 'disabled'}>Aprobar</button>
           <button type="button" class="padmin-btn-sm padmin-btn-outline" style="font-weight:500;" data-action="open-comentario" data-id="${p.id}">Devolver con comentarios</button>

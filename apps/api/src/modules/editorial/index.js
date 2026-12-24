@@ -109,7 +109,7 @@ router.use('/proposals', requireAuth, requireRole('director', 'produccion'));
 
 const PROPOSAL_FIELDS = `id, topic_id, format, title, body, dek, section, slug, cover_image_url,
   author_name, is_sponsored, sponsor_name, image_prompt, editorial_directive,
-  angulo, sensibilidad, origin, status, author_id, review_comment, review_reason_code, published_at, created_at, updated_at, view_count`;
+  angulo, sensibilidad, origin, status, author_id, review_comment, review_reason_code, published_at, created_at, updated_at, view_count, external_source`;
 
 // GET /api/editorial/proposals?status=a,b&author_id=
 router.get('/proposals', requireAuth, async (req, res, next) => {
