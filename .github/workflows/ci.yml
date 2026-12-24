@@ -1,6 +1,6 @@
 # CI: corre la suite completa de checks (apps/api/scripts/run-checks.js all)
-# contra un Postgres efímero en cada push a master y en PRs. Dokploy despliega
-# cada push a master sin correr nada — este workflow es la única red de
+# contra un Postgres efímero en cada push a main/develop y en PRs. Dokploy despliega
+# cada push a main sin correr nada — este workflow es la única red de
 # seguridad antes de producción. Los checks no gastan en APIs de pago: los
 # happy-paths de IA están guardados y check-competitor-scraper arranca su
 # server con las keys vacías (ver cabeceras de cada script).
@@ -8,7 +8,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main, develop]
   pull_request:
 
 jobs:
