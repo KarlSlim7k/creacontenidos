@@ -6,6 +6,7 @@ const { requireAuth, requireRole } = require('../../middleware/auth');
 const { safeEqual } = require('../../lib/timing-safe-equal');
 const { logActivity } = require('../../lib/ai-client');
 const { extractBearerKey } = require('../../lib/signal-auth');
+const { sendPushToRoles } = require('../../lib/push');
 const { validateStudioPublishPayload, studioContentHash } = require('../../lib/studio-payload');
 
 const router = express.Router();
@@ -68,11 +69,13 @@ router.post('/publish', authStudio, express.json({ limit: '32mb' }), async (req,
         return res.status(409).json({ error: 'Ese slug ya pertenece a otro artículo publicado', code: 'SLUG_TAKEN' });
       }
       const cover = await storeImage(client, v.coverParsed, null);
+      // Los artículos pasan por Aprobación. published_at lo asigna publishProposal() al aprobar;
+      // en reenvíos se conserva, igual que al reabrir una nota desde el portal.
       const { rows } = await client.query(
         `INSERT INTO content_proposals
            (format, title, body, dek, section, slug, cover_image_url, author_name, is_sponsored, sponsor_name,
-            editorial_directive, origin, status, published_at, external_source, studio_publication_id, updated_at)
-         VALUES ('articulo', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'published', now(), 'crea-studio', $12, now())
+            editorial_directive, origin, status, external_source, studio_publication_id, updated_at)
+         VALUES ('articulo', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'en_revision', 'crea-studio', $12, now())
          ON CONFLICT (external_source, studio_publication_id) WHERE studio_publication_id IS NOT NULL
          DO UPDATE SET
            title = EXCLUDED.title,
@@ -86,8 +89,7 @@ router.post('/publish', authStudio, express.json({ limit: '32mb' }), async (req,
            sponsor_name = EXCLUDED.sponsor_name,
            editorial_directive = EXCLUDED.editorial_directive,
            origin = EXCLUDED.origin,
-           status = 'published',
-           published_at = COALESCE(content_proposals.published_at, now()),
+           status = 'en_revision',
            updated_at = now()
          RETURNING *`,
         [
@@ -103,7 +105,9 @@ router.post('/publish', authStudio, express.json({ limit: '32mb' }), async (req,
         await client.query('UPDATE generated_images SET proposal_id = $1 WHERE id = $2', [rows[0].id, cover.id]);
       }
       await client.query('COMMIT');
-      await logActivity(pool, 'studio_publish', `Artículo publicado desde CREA-Studio: ${v.title}`, null, 'exito', {
+      // Sin await: el aviso no retrasa la respuesta (sendPushToRoles nunca rechaza).
+      sendPushToRoles(['director'], { title: 'Pieza en revisión', body: v.title, url: '/admin/#aprobacion' });
+      await logActivity(pool, 'studio_publish', `Artículo enviado a revisión desde CREA-Studio: ${v.title}`, null, 'exito', {
         kind: 'article', studio_publication_id: v.studioPublicationId, slug: rows[0].slug,
       }).catch(() => {});
       return res.status(200).json({
@@ -112,7 +116,7 @@ router.post('/publish', authStudio, express.json({ limit: '32mb' }), async (req,
         remoteId: `article:${rows[0].id}`,
         slug: rows[0].slug,
         publicUrl: `/notas/${encodeURIComponent(rows[0].slug)}`,
-        status: 'published',
+        status: 'en_revision',
       });
     }
 

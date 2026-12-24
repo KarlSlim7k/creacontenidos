@@ -44,6 +44,7 @@ export interface Proposal {
   created_at: string;
   updated_at: string;
   view_count: number;
+  external_source: string | null;
 }
 
 export interface EditorialMetrics {

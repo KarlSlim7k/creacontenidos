@@ -18,8 +18,9 @@ function ensureConfigured() {
 // no debe romper el flujo que lo dispara (crear lead, generar propuesta, etc).
 // Suscripciones caducadas (404/410, el navegador las invalidó) se borran solas.
 async function sendPushToRoles(roles, payload) {
-  if (!ensureConfigured()) return;
   try {
+    // Dentro del try: setVapidDetails lanza con claves mal formadas.
+    if (!ensureConfigured()) return;
     const { rows } = await pool.query(
       `SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth FROM push_subscriptions ps
        JOIN users u ON u.id = ps.user_id
