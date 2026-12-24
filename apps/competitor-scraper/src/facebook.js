@@ -53,8 +53,14 @@ async function collectRawArticles(page) {
 
             const abbr = article.querySelector('abbr[data-utime]');
             const utime = abbr ? abbr.getAttribute('data-utime') : null;
-            let dateRaw = null;
-            if (urlEl) dateRaw = urlEl.getAttribute('aria-label') || urlEl.title || null;
+            // La fecha completa vive en un nodo oculto que el enlace "1d" referencia por
+            // aria-*. El primero en orden DOM es el del post; los de comentarios van después.
+            let dateRaw =
+                Array.from(article.querySelectorAll('a[aria-labelledby], a [aria-labelledby], a[aria-describedby], a [aria-describedby]'))
+                    .flatMap((el) => `${el.getAttribute('aria-labelledby') || ''} ${el.getAttribute('aria-describedby') || ''}`.split(/\s+/))
+                    .map((id) => (id && document.getElementById(id)?.textContent) || '')
+                    .find((t) => t.length < 80 && /\b20\d\d\b.*\d{1,2}:\d\d/.test(t)) || null;
+            if (!dateRaw && urlEl) dateRaw = urlEl.getAttribute('aria-label') || urlEl.title || null;
             if (!dateRaw && abbr) dateRaw = abbr.getAttribute('title') || abbr.textContent || null;
 
             const textCandidates = Array.from(article.querySelectorAll('div[dir="auto"]'))

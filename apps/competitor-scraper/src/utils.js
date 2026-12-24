@@ -33,11 +33,25 @@ export function parseFacebookDate({ utime, dateRaw }) {
             return new Date(seconds * 1000).toISOString();
         }
     }
-    if (dateRaw) {
-        const parsed = Date.parse(dateRaw);
+    // Sin año de 4 dígitos, V8 inventa 2001 ("December 5 at 3:00 PM").
+    if (dateRaw && /\b20\d\d\b/.test(dateRaw)) {
+        const parsed = Date.parse(
+            dateRaw
+                .replace(/^\p{L}+,\s*/u, '') // día de la semana
+                .replace(/(\d{1,2}) de (\p{L}+) de (\d{4})/u, (_, d, mes, y) => `${MESES.indexOf(mes.toLowerCase()) + 1}/${d}/${y}`)
+                .replace(/\s+(at|a las)\s+/i, ' '),
+        );
         if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
     }
     return null;
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+// Sin sesión, /me/ aterriza en la portada ("/") o en /login: no basta con buscar "login".
+export function isLoggedOutUrl(url) {
+    const { pathname } = new URL(url);
+    return pathname === '/' || /\/login|checkpoint/i.test(pathname);
 }
 
 export function detectMediaType({ hasVideo, hasImage, hasExternalLink }) {
