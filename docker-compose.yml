@@ -68,6 +68,9 @@ services:
       # Microservicio de scraping de Facebook (apps/competitor-scraper/).
       # Si está vacío, /api/listening/competitors/detect cae a Perplexity-only.
       COMPETITOR_SCRAPER_URL: ${COMPETITOR_SCRAPER_URL:-}
+      # ScrapeCreators (Facebook sin cuenta). Con key reemplaza al scraper propio.
+      SCRAPECREATORS_API_KEY: ${SCRAPECREATORS_API_KEY:-}
+      SCRAPECREATORS_INTERVAL_HOURS: ${SCRAPECREATORS_INTERVAL_HOURS:-48}
       # Firecrawl — RADAR web pública (docs/ia/firecrawl-integracion.md).
       # Sin key o sin SOURCE_URLS, topic-detection cae a Perplexity.
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}

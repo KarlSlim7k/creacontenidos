@@ -86,6 +86,11 @@ module.exports = {
   // montadas como secret). Si es null, el endpoint solo soporta Perplexity.
   // Ver apps/api/src/modules/listening/README.md y el plan de integración.
   competitorScraperUrl: process.env.COMPETITOR_SCRAPER_URL || null,
+  // Alternativa de pago al scraper propio (lib/scrapecreators-client.js). Si hay
+  // key, tiene prioridad. El intervalo limita las consultas automáticas, que
+  // gastan créditos; el cron corre cada 6h, así que conviene un múltiplo de 6.
+  scrapeCreatorsApiKey: process.env.SCRAPECREATORS_API_KEY || null,
+  scrapeCreatorsIntervalHours: parseInt(process.env.SCRAPECREATORS_INTERVAL_HOURS, 10) || 48,
   // Firecrawl — scrape web pública para RADAR (docs/ia/firecrawl-integracion.md).
   // Vacío = detección de topics sigue solo con Perplexity. CSV de URLs en
   // FIRECRAWL_SOURCE_URLS (no reutilizar DEFAULT_COMPETITORS: son nombres, no URLs).

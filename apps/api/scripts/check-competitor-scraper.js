@@ -21,6 +21,9 @@ const {
   DEV_PASSWORD, runMigrate, createPool, startApi, stopApi, waitForHealth, login: loginAt, postJson, sleep,
 } = require('./lib/check-helpers');
 
+// Este check prueba el scraper propio: que una key real no desvíe las llamadas (ni gaste créditos).
+process.env.SCRAPECREATORS_API_KEY = '';
+
 const PORT = Number(process.env.CHECK_PORT) || 3998;
 const BASE = `http://localhost:${PORT}`;
 const STUB_PORT = Number(process.env.CHECK_STUB_PORT) || 3999;

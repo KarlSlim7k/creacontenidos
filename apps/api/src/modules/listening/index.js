@@ -101,6 +101,51 @@ async function generateTopicsFromFacebookPosts(posts, userId) {
   return insertedTopics;
 }
 
+async function listActiveFacebookAccounts() {
+  const { rows } = await pool.query('SELECT handle_or_url FROM competitor_facebook_accounts WHERE active = true ORDER BY label');
+  return rows.map((r) => r.handle_or_url);
+}
+
+// Escaneo completo (scrape, guardar, topics, salud de cuentas) para el botón de
+// RADAR y el cron (lib/social-facebook-cron.js, userId null).
+async function scanFacebookCompetitors(accounts, { userId = null, maxPostsPerAccount, sinceDate, signal, logger } = {}) {
+  try {
+    const items = await scrapeCompetitorPosts({
+      baseUrl: config.competitorScraperUrl,
+      accounts,
+      maxPostsPerAccount,
+      sinceDate,
+      signal,
+      logger,
+    });
+
+    const inserted = await insertCompetitorPosts(items);
+
+    // Log sin contenido de posts ni cookies — solo conteos.
+    await logActivity(pool, 'competitors_scrape_fb', `${inserted.length} publicaciones scrapeadas de Facebook`, userId, 'exito', {
+      accounts_count: accounts.length,
+      returned: items.length,
+      inserted: inserted.length,
+    });
+
+    let topics = [];
+    if (inserted.length) {
+      try {
+        topics = await generateTopicsFromFacebookPosts(inserted, userId);
+      } catch (topicsErr) {
+        await logActivity(pool, 'radar_detect_fb', topicsErr.message, userId, 'fallo', { posts_count: inserted.length });
+      }
+    }
+
+    await recordFbAccountsHealth(accounts, { ok: true });
+    return { inserted, topics };
+  } catch (err) {
+    await logActivity(pool, 'competitors_scrape_fb', err.message, userId, 'fallo', { accounts_count: accounts.length });
+    await recordFbAccountsHealth(accounts, { ok: false, errorMessage: err.message });
+    throw err;
+  }
+}
+
 // POST /api/listening/topics/detect — detección de tendencias vía IA (Perplexity).
 // Lógica compartida con el cron automático (listening-cron.js, cada 6h) en
 // lib/topic-detection.js — mismo dedupe, activity_log separa 'radar_detect'
@@ -434,54 +479,27 @@ router.post('/competitors/detect', requireAuth, requireRole('director', 'producc
   const source = String((req.body && req.body.source) || 'perplexity').toLowerCase();
 
   if (source === 'facebook') {
-    if (!config.competitorScraperUrl) {
-      return res.status(503).json({ error: 'competitor_scraper_not_configured', detail: 'COMPETITOR_SCRAPER_URL no está configurado en el API. Define la env var o usa source: "perplexity".' });
+    if (!config.competitorScraperUrl && !config.scrapeCreatorsApiKey) {
+      return res.status(503).json({ error: 'competitor_scraper_not_configured', detail: 'Ni COMPETITOR_SCRAPER_URL ni SCRAPECREATORS_API_KEY están configurados en el API. Define una o usa source: "perplexity".' });
     }
     const bodyAccounts = Array.isArray(req.body && req.body.accounts) ? req.body.accounts.map(String).map((s) => s.trim()).filter(Boolean) : [];
-    let accounts = bodyAccounts;
 
     try {
-      if (!accounts.length) {
-        const { rows } = await pool.query('SELECT handle_or_url FROM competitor_facebook_accounts WHERE active = true ORDER BY label');
-        accounts = rows.map((r) => r.handle_or_url);
-      }
+      const accounts = bodyAccounts.length ? bodyAccounts : await listActiveFacebookAccounts();
       if (accounts.length === 0) {
         return res.status(400).json({ error: 'No hay cuentas de Facebook activas. Agrega al menos una en Configuración → Cuentas FB, o manda "accounts" en el body.' });
       }
 
-      const items = await scrapeCompetitorPosts({
-        baseUrl: config.competitorScraperUrl,
-        accounts,
+      const { inserted, topics } = await scanFacebookCompetitors(accounts, {
+        userId: req.user.id,
         maxPostsPerAccount: req.body.maxPostsPerAccount,
         sinceDate: req.body.sinceDate,
         signal: req.signal,
         logger: req.log,
       });
 
-      const inserted = await insertCompetitorPosts(items);
-
-      // Log sin contenido de posts ni cookies — solo conteos.
-      await logActivity(pool, 'competitors_scrape_fb', `${inserted.length} publicaciones scrapeadas de Facebook`, req.user.id, 'exito', {
-        accounts_count: accounts.length,
-        returned: items.length,
-        inserted: inserted.length,
-      });
-
-      let insertedTopics = [];
-      if (inserted.length) {
-        try {
-          insertedTopics = await generateTopicsFromFacebookPosts(inserted, req.user.id);
-        } catch (topicsErr) {
-          await logActivity(pool, 'radar_detect_fb', topicsErr.message, req.user.id, 'fallo', { posts_count: inserted.length });
-        }
-      }
-
-      await recordFbAccountsHealth(accounts, { ok: true });
-
-      return res.json({ detected: inserted.length, source: 'facebook', posts: inserted, topics: insertedTopics });
+      return res.json({ detected: inserted.length, source: 'facebook', posts: inserted, topics });
     } catch (err) {
-      await logActivity(pool, 'competitors_scrape_fb', err.message, req.user.id, 'fallo', { accounts_count: accounts.length });
-      await recordFbAccountsHealth(accounts, { ok: false, errorMessage: err.message });
       return res.status(500).json({ error: 'No se pudo escanear Facebook: ' + err.message });
     }
   }
@@ -1008,5 +1026,8 @@ router.post('/signal-providers/:id/rotate', requireAuth, requireRole('director')
     next(err);
   }
 });
+
+router.listActiveFacebookAccounts = listActiveFacebookAccounts;
+router.scanFacebookCompetitors = scanFacebookCompetitors;
 
 module.exports = router;
