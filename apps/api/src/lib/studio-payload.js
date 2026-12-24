@@ -1,4 +1,5 @@
 // Validación pura del contrato de publicación desde CREA-Studio (sin dependencias de Express/DB).
+const { createHash } = require('node:crypto');
 const { SECTIONS } = require('./sections');
 const { VALID_ORIGINS } = require('./editorial-review');
 
@@ -119,4 +120,19 @@ function validateStudioPublishPayload(payload) {
   };
 }
 
-module.exports = { validateStudioPublishPayload };
+// Huella del contenido que escribe Studio en content_proposals: si la fila ya no coincide,
+// alguien la editó en el portal. No incluye estado ni fechas (aprobar no es editar).
+const HASH_FIELDS = [
+  'title', 'body', 'dek', 'section', 'slug', 'cover_image_url', 'author_name',
+  'is_sponsored', 'sponsor_name', 'editorial_directive',
+];
+
+function studioContentHash(row) {
+  // El editor del panel guarda vacíos como null, recorta espacios y su textarea convierte CRLF en LF.
+  const values = HASH_FIELDS.map((f) => (f === 'is_sponsored'
+    ? Boolean(row[f])
+    : String(row[f] ?? '').replace(/\r\n?/g, '\n').trim()));
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
+}
+
+module.exports = { validateStudioPublishPayload, studioContentHash };
