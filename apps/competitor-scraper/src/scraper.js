@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { extractPostsFromPage, extractReelsFromPage } from './facebook.js';
 import { hasMinimumAuthCookies, resolveFacebookCookies } from './cookies.js';
-import { isBeforeSinceDate, toStartUrl } from './utils.js';
+import { isBeforeSinceDate, isLoggedOutUrl, toStartUrl } from './utils.js';
 
 // Shared scraper logic, consumed by both the HTTP server (src/server.js) and
 // the CLI (src/main.js). Returns the array of normalized items; the caller is
@@ -107,6 +107,7 @@ export async function runScrape({ accounts, maxPostsPerAccount = 10, sinceDate =
     await crawler.run(requests);
 
     // Optional post-run session check: only if cookies were provided.
+    let sessionDead = false;
     if (cookies.length > 0) {
         const verificationCrawler = new PlaywrightCrawler({
             maxConcurrency: 1,
@@ -120,9 +121,9 @@ export async function runScrape({ accounts, maxPostsPerAccount = 10, sinceDate =
             requestHandler: async ({ page, log: crawlerLog }) => {
                 await page.goto('https://www.facebook.com/me/', { waitUntil: 'domcontentloaded' });
                 const finalUrl = page.url();
-                const isLogin = /\/login|checkpoint/i.test(finalUrl);
-                if (isLogin) {
-                    crawlerLog.warning('Session check FAILED. Facebook redirected to login or checkpoint. Cookies may be expired.', {
+                sessionDead = isLoggedOutUrl(finalUrl);
+                if (sessionDead) {
+                    crawlerLog.warning('Session check FAILED. Not logged in. Cookies may be expired.', {
                         finalUrl,
                     });
                 } else {
@@ -131,6 +132,12 @@ export async function runScrape({ accounts, maxPostsPerAccount = 10, sinceDate =
             },
         }, isolatedConfig());
         await verificationCrawler.run([{ url: 'https://www.facebook.com/me/' }]);
+    }
+
+    // Con items (páginas que muestran algo en público) se entregan igual; sin nada,
+    // falla en voz alta para que el API registre el motivo en vez de un "0 con éxito".
+    if (sessionDead && items.length === 0) {
+        throw new Error('Sesión de Facebook caducada: renueva las cookies del scraper');
     }
 
     return items;

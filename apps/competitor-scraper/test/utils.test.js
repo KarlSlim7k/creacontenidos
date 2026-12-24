@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectMediaType, isBeforeSinceDate, parseCount, parseFacebookDate, toStartUrl } from '../src/utils.js';
+import { detectMediaType, isBeforeSinceDate, isLoggedOutUrl, parseCount, parseFacebookDate, toStartUrl } from '../src/utils.js';
 
 describe('toStartUrl', () => {
     it('builds a facebook.com URL from a bare handle', () => {
@@ -45,6 +45,22 @@ describe('parseFacebookDate', () => {
 
     it('falls back to parsing the free-text date', () => {
         expect(parseFacebookDate({ utime: null, dateRaw: '2024-01-15T10:00:00Z' })).toBe('2024-01-15T10:00:00.000Z');
+    });
+
+    it('parses the full date Facebook hides behind the "1d" link (en/es)', () => {
+        const expected = new Date(2026, 11, 23, 22, 35).toISOString();
+        expect(parseFacebookDate({ dateRaw: 'Wednesday, December 23, 2026 at 10:35 PM' })).toBe(expected);
+        expect(parseFacebookDate({ dateRaw: 'miércoles, 23 de diciembre de 2026 a las 22:35' })).toBe(expected);
+    });
+
+    it('does not invent a year for short dates', () => {
+        expect(parseFacebookDate({ dateRaw: 'December 5 at 3:00 PM' })).toBeNull();
+    });
+
+    it('treats the home page and login as a dead session', () => {
+        expect(isLoggedOutUrl('https://www.facebook.com/')).toBe(true);
+        expect(isLoggedOutUrl('https://www.facebook.com/login/?next=x')).toBe(true);
+        expect(isLoggedOutUrl('https://www.facebook.com/profile.php?id=1')).toBe(false);
     });
 
     it('returns null when nothing is parsable', () => {

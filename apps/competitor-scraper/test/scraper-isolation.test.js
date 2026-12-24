@@ -45,7 +45,8 @@ const args = {
     logger,
 };
 
-describe('runScrape: aislamiento de storage por invocación', () => {
+// Cada runScrape real tarda ~1.5 s (dos crawlers): tres seguidos rozan los 5 s por defecto.
+describe('runScrape: aislamiento de storage por invocación', { timeout: 20_000 }, () => {
     beforeEach(() => {
         sessionChecks.count = 0;
     });

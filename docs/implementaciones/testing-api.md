@@ -17,6 +17,11 @@ Grupos (ver `apps/api/scripts/run-checks.js`):
 - **integration** — `check-newsletter.js`, `check-content-engine.js`,
   `check-listening.js`, `check-social.js`, `check-competitor-scraper.js`:
   módulos con guards de auth/rol/validación (evitan gastar en APIs de pago).
+  `check-studio-bridge.js` (puerto 3991): puente CREA-Studio (`/api/studio`):
+  clave antes de leer el cuerpo, límite de 32 MB, bloqueo `409 PORTAL_EDITED` /
+  `409 PORTAL_WITHDRAWN` y `GET /api/studio/publications/:id`. Define su propia
+  `CREA_STUDIO_PUBLISH_KEY` de prueba. La huella de contenido
+  (`studioContentHash`) se prueba aparte en `check-studio-publish.js` (unit).
 - **e2e** — `verify-e2e.js`, `check-admin-api.js`: flujos completos
   multi-rol (panel admin, portada→nota→contacto).
 

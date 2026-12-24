@@ -6,13 +6,12 @@ const { requireAuth, requireRole } = require('../../middleware/auth');
 const { safeEqual } = require('../../lib/timing-safe-equal');
 const { logActivity } = require('../../lib/ai-client');
 const { extractBearerKey } = require('../../lib/signal-auth');
-const { validateStudioPublishPayload } = require('../../lib/studio-payload');
+const { validateStudioPublishPayload, studioContentHash } = require('../../lib/studio-payload');
 
 const router = express.Router();
 
-// Límite propio (12 MiB) para portadas/páginas base64; montado en server.js antes del express.json(100kb) global.
-router.use(express.json({ limit: '12mb' }));
-
+// Montado en server.js antes del express.json(100kb) global: cada ruta con cuerpo pone su parser,
+// siempre DESPUÉS de autenticar.
 function authStudio(req, res, next) {
   const configured = config.studioPublishKey;
   if (!configured) {
@@ -35,7 +34,8 @@ async function storeImage(client, parsed, proposalId = null) {
   return { id: rows[0].id, url: `/api/public/images/${rows[0].id}` };
 }
 
-router.post('/publish', authStudio, async (req, res, next) => {
+// 32 MB: portadas y páginas en base64.
+router.post('/publish', authStudio, express.json({ limit: '32mb' }), async (req, res, next) => {
   const checked = validateStudioPublishPayload(req.body);
   if (!checked.ok) {
     return res.status(400).json({ error: 'Payload de publicación CREA-Studio inválido', fields: checked.fields });
@@ -45,6 +45,17 @@ router.post('/publish', authStudio, async (req, res, next) => {
   try {
     await client.query('BEGIN');
     if (v.kind === 'article') {
+      const current = await client.query(
+        `SELECT * FROM content_proposals
+         WHERE external_source = 'crea-studio' AND studio_publication_id = $1 FOR UPDATE`,
+        [v.studioPublicationId]
+      );
+      const row = current.rows[0];
+      // Sin hash (fila anterior a la migración 056) se trata como no editada.
+      if (row && row.studio_content_hash && row.studio_content_hash !== studioContentHash(row)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Este artículo se editó en el portal. Corrígelo ahí.', code: 'PORTAL_EDITED' });
+      }
       const clash = await client.query(
         `SELECT id, external_source, studio_publication_id FROM content_proposals WHERE slug = $1`,
         [v.slug]
@@ -78,11 +89,15 @@ router.post('/publish', authStudio, async (req, res, next) => {
            status = 'published',
            published_at = COALESCE(content_proposals.published_at, now()),
            updated_at = now()
-         RETURNING id, slug, cover_image_url`,
+         RETURNING *`,
         [
           v.title, v.body, v.dek, v.section, v.slug, cover ? cover.url : null,
           v.authorName, v.isSponsored, v.sponsorName, v.editorialDirective, v.origin, v.studioPublicationId,
         ]
+      );
+      await client.query(
+        'UPDATE content_proposals SET studio_content_hash = $1 WHERE id = $2',
+        [studioContentHash(rows[0]), rows[0].id]
       );
       if (cover) {
         await client.query('UPDATE generated_images SET proposal_id = $1 WHERE id = $2', [rows[0].id, cover.id]);
@@ -97,7 +112,17 @@ router.post('/publish', authStudio, async (req, res, next) => {
         remoteId: `article:${rows[0].id}`,
         slug: rows[0].slug,
         publicUrl: `/notas/${encodeURIComponent(rows[0].slug)}`,
+        status: 'published',
       });
+    }
+
+    const current = await client.query(
+      `SELECT status, withdrawn_by FROM studio_magazines WHERE studio_publication_id = $1 FOR UPDATE`,
+      [v.studioPublicationId]
+    );
+    if (current.rows[0] && current.rows[0].status === 'withdrawn' && current.rows[0].withdrawn_by === 'portal') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Esta edición se retiró desde el portal. Republícala desde ahí.', code: 'PORTAL_WITHDRAWN' });
     }
 
     const clash = await client.query(
@@ -142,6 +167,7 @@ router.post('/publish', authStudio, async (req, res, next) => {
          pages = EXCLUDED.pages,
          contains_simulated = EXCLUDED.contains_simulated,
          status = 'published',
+         withdrawn_by = NULL,
          updated_at = now()
        RETURNING id, slug`,
       [
@@ -159,6 +185,7 @@ router.post('/publish', authStudio, async (req, res, next) => {
       remoteId: `magazine:${rows[0].id}`,
       slug: rows[0].slug,
       publicUrl: `/revistas/${encodeURIComponent(rows[0].slug)}`,
+      status: 'published',
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -168,7 +195,7 @@ router.post('/publish', authStudio, async (req, res, next) => {
   }
 });
 
-router.post('/withdraw', authStudio, async (req, res, next) => {
+router.post('/withdraw', authStudio, express.json(), async (req, res, next) => {
   try {
     const studioPublicationId = String((req.body && req.body.studioPublicationId) || '').trim();
     if (!studioPublicationId) {
@@ -181,12 +208,47 @@ router.post('/withdraw', authStudio, async (req, res, next) => {
       [studioPublicationId]
     );
     const mag = await pool.query(
-      `UPDATE studio_magazines SET status = 'withdrawn', updated_at = now()
+      `UPDATE studio_magazines
+       SET status = 'withdrawn',
+           withdrawn_by = CASE WHEN status = 'withdrawn' THEN withdrawn_by ELSE 'studio' END,
+           updated_at = now()
        WHERE studio_publication_id = $1
        RETURNING id, slug`,
       [studioPublicationId]
     );
     return res.json({ ok: true, withdrawn: art.rowCount + mag.rowCount });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Estado actual en el portal de algo publicado desde Studio.
+router.get('/publications/:studioPublicationId', authStudio, async (req, res, next) => {
+  try {
+    const id = req.params.studioPublicationId;
+    const art = await pool.query(
+      `SELECT status, slug, review_comment FROM content_proposals
+       WHERE external_source = 'crea-studio' AND studio_publication_id = $1`,
+      [id]
+    );
+    if (art.rows[0]) {
+      const { status, slug, review_comment: reviewComment } = art.rows[0];
+      return res.json({
+        ok: true,
+        // El contrato no conoce otros estados del pipeline: cualquiera no visible es 'borrador'.
+        status: status === 'published' || status === 'en_revision' ? status : 'borrador',
+        publicUrl: slug ? `/notas/${encodeURIComponent(slug)}` : null,
+        reviewComment,
+      });
+    }
+    const mag = await pool.query('SELECT status, slug FROM studio_magazines WHERE studio_publication_id = $1', [id]);
+    const row = mag.rows[0];
+    return res.json({
+      ok: true,
+      status: row ? row.status : 'not_found',
+      publicUrl: row ? `/revistas/${encodeURIComponent(row.slug)}` : null,
+      reviewComment: null,
+    });
   } catch (err) {
     next(err);
   }
@@ -207,14 +269,15 @@ router.get('/admin/magazines', requireAuth, requireRole('director', 'produccion'
   }
 });
 
-router.patch('/admin/magazines/:id/status', requireAuth, requireRole('director'), async (req, res, next) => {
+router.patch('/admin/magazines/:id/status', requireAuth, requireRole('director'), express.json(), async (req, res, next) => {
   try {
     const status = String((req.body && req.body.status) || '').trim();
     if (status !== 'published' && status !== 'withdrawn') {
       return res.status(400).json({ error: 'Estado inválido (published | withdrawn)' });
     }
     const { rows } = await pool.query(
-      `UPDATE studio_magazines SET status = $1, updated_at = now()
+      `UPDATE studio_magazines
+       SET status = $1, withdrawn_by = CASE WHEN $1 = 'withdrawn' THEN 'portal' END, updated_at = now()
        WHERE id = $2
        RETURNING id, studio_publication_id, slug, title, summary, route, format, cover_image_id,
                  jsonb_array_length(pages) AS page_count, contains_simulated, status, published_at, updated_at`,
