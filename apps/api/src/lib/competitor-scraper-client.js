@@ -8,9 +8,16 @@
 //
 // Never log the response body — it may contain post text scraped from Facebook.
 
+const config = require('../config');
+const { scrapeWithScrapeCreators } = require('./scrapecreators-client');
+
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
 
 async function scrapeCompetitorPosts({ baseUrl, accounts, maxPostsPerAccount, sinceDate, includeReels, signal, timeoutMs = DEFAULT_TIMEOUT_MS, logger = console }) {
+  // Con SCRAPECREATORS_API_KEY, ese servicio reemplaza al scraper propio.
+  if (config.scrapeCreatorsApiKey) {
+    return scrapeWithScrapeCreators({ apiKey: config.scrapeCreatorsApiKey, accounts, sinceDate, includeReels, logger });
+  }
   if (!baseUrl) {
     throw new Error('scrapeCompetitorPosts: baseUrl is required');
   }
