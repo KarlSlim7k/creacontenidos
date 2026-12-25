@@ -1,0 +1,23 @@
+---
+interface Props {
+  page: number;
+  hasNext: boolean;
+  basePath: string;
+}
+
+const { page, hasNext, basePath } = Astro.props;
+const href = (n: number) => (n > 1 ? `${basePath}?pagina=${n}` : basePath);
+---
+{(page > 1 || hasNext) && (
+  <nav class="pagination" aria-label="Paginación">
+    {page > 1 && <a href={href(page - 1)} rel="prev">&larr; Más recientes</a>}
+    <span>Página {page}</span>
+    {hasNext && <a href={href(page + 1)} rel="next">Anteriores &rarr;</a>}
+  </nav>
+)}
+
+<style>
+  .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 32px; }
+  .pagination a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 0.5px solid var(--line); border-radius: 6px; font-size: 15px; font-weight: 500; color: var(--text); }
+  .pagination span { font-size: 13px; color: var(--text-mute); }
+</style>

@@ -13,11 +13,11 @@ const LAST_UPDATE = '1 de agosto de 2026';
     <h1 style="font-size:30px;margin:0 0 6px;">Aviso de privacidad</h1>
     <p class="card-dek" style="margin:0 0 28px;">Última actualización: {LAST_UPDATE}</p>
 
-    <div style="font-size:14px;line-height:1.7;color:var(--text);">
+    <div class="legal" style="font-size:15px;line-height:1.7;color:var(--text);">
       <p>
         <strong>CREA Contenidos</strong> ("CREA", "nosotros"), con domicilio operativo en Perote,
         Veracruz, México, es responsable del tratamiento de los datos personales que nos
-        proporcionas a través de <a href="https://crea-contenidos.com" style="color:var(--brand);">crea-contenidos.com</a>
+        proporcionas a través de <a href="https://crea-contenidos.com" style="color:var(--brand);">crea-contenidos.com</a>{' '}
         y sus subdominios, de conformidad con la Ley Federal de Protección de Datos Personales en
         Posesión de los Particulares (LFPDPPP) y su Reglamento.
       </p>
@@ -56,8 +56,8 @@ const LAST_UPDATE = '1 de agosto de 2026';
       <p>
         Tienes derecho a Acceder, Rectificar y Cancelar tus datos personales, así como a Oponerte al
         uso de los mismos (derechos ARCO), y a revocar tu consentimiento en cualquier momento. Para
-        ejercerlos, escríbenos a
-        <a href="mailto:contacto@crea-contenidos.com" style="color:var(--brand);">contacto@crea-contenidos.com</a>
+        ejercerlos, escríbenos a{' '}
+        <a href="mailto:contacto@crea-contenidos.com" style="color:var(--brand);">contacto@crea-contenidos.com</a>{' '}
         indicando tu nombre, el dato que quieres ejercer y el correo con el que nos contactaste.
         Responderemos en un plazo máximo de 20 días hábiles.
       </p>
@@ -101,3 +101,9 @@ const LAST_UPDATE = '1 de agosto de 2026';
     <FooterEditorial />
   </Fragment>
 </EditorialLayout>
+
+<style>
+  /* El preflight de Tailwind quita viñetas y márgenes de párrafo. */
+  .legal ul { list-style: disc; }
+  .legal p + p { margin-top: 16px; }
+</style>

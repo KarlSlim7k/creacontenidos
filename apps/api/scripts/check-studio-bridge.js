@@ -200,6 +200,7 @@ async function main() {
     // Edición real: se bloquea el reenvío y el contenido queda intacto.
     await reopen();
     await saveDraft({ title: '[check] Título corregido en el portal' });
+    await saveDraft({ title: article.title, cover_caption: 'Mercado. Foto: Ana Ruiz' }); // solo queda editado el pie
     const edited = await proposalRow();
     const imagesBefore = await imageCount();
     const blocked = await publish(article);
@@ -216,6 +217,7 @@ async function main() {
     await approve();
     is((await publish(article)).body.code, 'PORTAL_EDITED', 'sigue bloqueado aunque ya esté publicado');
     is(await publicArticle(), 200, 'el 409 no saca la nota del sitio');
+    is((await (await fetch(`${BASE}/api/public/articles/${ARTICLE_ID}`)).json()).cover_caption, 'Mercado. Foto: Ana Ruiz', 'el pie sale en la API pública');
 
     // Fila anterior a la migración (sin hash): se trata como no editada.
     await pool.query('UPDATE content_proposals SET studio_content_hash = NULL WHERE id = $1', [id]);

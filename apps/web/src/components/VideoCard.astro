@@ -1,0 +1,49 @@
+---
+import SocialEmbed from './SocialEmbed.astro';
+import type { SocialPost } from '../lib/api';
+import { providerName, videoRatio } from '../lib/format';
+
+interface Props {
+  post: SocialPost;
+  compact?: boolean;
+}
+
+const { post, compact = false } = Astro.props;
+const provider = providerName(post.network);
+const date = new Date(post.created_at).toLocaleDateString('es-MX', {
+  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Mexico_City',
+});
+// Facebook corta algunos títulos a media palabra ("C… See more"): mejor decir qué es y de cuándo.
+const clean = (post.title || '').replace(/\s+/g, ' ').trim();
+const usable = clean !== '' && !/(…|\.\.\.) ?see more$/i.test(clean);
+const title = usable ? clean : `${post.is_tercer_tiempo ? 'Tercer Tiempo' : `Video de ${provider}`} · ${date}`;
+const author = post.author_name && !/^\s*(https?:\/\/|www\.)/i.test(post.author_name) ? post.author_name : null;
+---
+<article class:list={['video-card', { 'video-card--compact': compact }]}>
+  <SocialEmbed
+    id={post.id}
+    network={post.network}
+    ratio={videoRatio(post)}
+    title={title}
+    hasThumb={Boolean(post.thumbnail_url)}
+    externalUrl={post.external_url}
+  />
+  <div class="video-card__meta">
+    <p class="video-card__network">{provider}</p>
+    <h3 class="video-card__title">{title}</h3>
+    {(usable || (author && !compact)) && (
+      <p class="video-card__info">{[!compact && author, usable && date].filter(Boolean).join(' · ')}</p>
+    )}
+    <a class="video-card__link" href={post.external_url} target="_blank" rel="noopener noreferrer">Ver en {provider} &rarr;</a>
+  </div>
+</article>
+
+<style>
+  .video-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--bg-2); border: 0.5px solid var(--line); border-radius: 10px; }
+  .video-card__meta { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px 8px; }
+  .video-card__network { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--brand); }
+  .video-card__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; margin: 0; font: 500 18px/1.35 var(--font-display); color: var(--text); overflow-wrap: anywhere; }
+  .video-card__info { margin: 0; font-size: 13px; color: var(--text-mute); }
+  .video-card__link { display: inline-flex; align-items: center; min-height: 32px; margin-top: auto; font-size: 13px; color: var(--text); text-decoration: underline; }
+  .video-card--compact .video-card__meta { padding: 10px 12px 6px; }
+</style>

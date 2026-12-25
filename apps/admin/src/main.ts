@@ -4,6 +4,7 @@ import { handleClick, handleSubmit, handleChange, handleInput, handleMediaError 
 import { initPwa } from './pwa';
 import { FOCUSABLE, render } from './router';
 import { state, setState } from './store';
+import { topBarQuery } from './shell';
 
 document.addEventListener('DOMContentLoaded', () => {
   const app = document.getElementById('app')!;
@@ -23,6 +24,8 @@ document.addEventListener('DOMContentLoaded', () => {
   app.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const t = e.target as HTMLElement;
+    // El título es un textarea para que se vea entero, pero es una sola línea.
+    if (e.key === 'Enter' && t.id === 'editor-title') { e.preventDefault(); return; }
     if (t.closest('button, a, input, select, textarea')) return;
     const el = t.closest('[role="button"]');
     if (el) { e.preventDefault(); (el as HTMLElement).click(); }
@@ -52,7 +55,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key !== 'Escape') return;
     const backdrops = app.querySelectorAll<HTMLElement>('.padmin-overlay .padmin-overlay-bg');
     if (backdrops.length) { backdrops[backdrops.length - 1].click(); return; }
-    if (state.showNotifications) setState({ showNotifications: false });
+    if (state.showNotifications) {
+      const inside = document.activeElement?.closest('.padmin-bell-wrap');
+      setState({ showNotifications: false });
+      if (inside) document.querySelector<HTMLElement>('.padmin-bell')?.focus();
+    }
+    else if (state.mobileNavOpen) {
+      setState({ mobileNavOpen: false });
+      // El foco estaba dentro del menú que se acaba de ocultar.
+      document.querySelector<HTMLElement>('.padmin-menu-toggle')?.focus();
+    }
   });
   // Link del correo de recuperación: se atiende antes de intentar resumir sesión
   // (quien lo abre puede no tener ninguna, o tener una distinta a la que reseteó).
@@ -63,5 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     tryResumeSession();
   }
+  // Actualizar y la campana cambian de sitio al cruzar el ancho de la barra superior.
+  topBarQuery?.addEventListener('change', () => render());
   initPwa();
 });

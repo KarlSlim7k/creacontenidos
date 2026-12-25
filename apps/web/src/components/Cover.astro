@@ -1,7 +1,9 @@
 ---
-// Puerto de coverHtml() (main.js) — imagen de portada o placeholder "foto: ...".
+// Imagen de portada o respaldo de marca (nombre de sección + Cofre) si no hay.
 // `alt` solo cuando la imagen va sola (nota); en tarjetas el título ya está en
 // el mismo link, así que alt="" evita que el lector de pantalla lo lea 2 veces.
+import CofreDivider from './editorial/CofreDivider.astro';
+
 interface Props {
   coverUrl?: string | null;
   section?: string;
@@ -18,10 +20,23 @@ const internalImage = coverUrl?.startsWith('/api/public/images/');
 const src = internalImage ? `${coverUrl}?w=${imageWidth}` : coverUrl;
 const srcset = internalImage ? `${coverUrl}?w=640 640w, ${coverUrl}?w=1200 1200w` : undefined;
 ---
-<div class:list={['img-ph', cls]} style={style}>
+<div class:list={['img-ph', cls, { fallback: !src }]} style={style}>
   {src
     ? <img src={src} srcset={srcset} sizes={srcset ? '(max-width: 720px) calc(100vw - 40px), 640px' : undefined} alt={alt} width={imageWidth} height={imageHeight} style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"
         loading={eager ? 'eager' : 'lazy'} decoding={eager ? undefined : 'async'} fetchpriority={eager ? 'high' : undefined}>
-    : <span class="cap">foto: {section.toLowerCase()}</span>}
+    : <Fragment><span class="name">{section}</span><CofreDivider /></Fragment>}
   {sponsored && <span class="sponsored-tag">CONTENIDO PATROCINADO</span>}
 </div>
+
+<style>
+  .img-ph.fallback { background: var(--brand); overflow: hidden; container-type: inline-size; }
+  .name {
+    font-family: var(--font-display); font-weight: 500; font-size: clamp(13px, 8cqi, 28px); line-height: 1.2;
+    color: var(--bg); text-align: center; padding: 0 8px 8%; overflow-wrap: anywhere;
+  }
+  /* Misma silueta del masthead, en claro y tenue sobre Pine. */
+  .fallback :global(.cofre-divider) { position: absolute; left: 0; bottom: 0; height: 30%; border-radius: inherit; }
+  .fallback :global(.cofre-divider path) { fill: var(--bg); opacity: 0.14; }
+  .fallback :global(.cofre-divider .cofre-shadow),
+  .fallback :global(.cofre-divider .cofre-horizon) { display: none; }
+</style>

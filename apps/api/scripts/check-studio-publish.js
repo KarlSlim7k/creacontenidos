@@ -73,6 +73,8 @@ const row = {
 const hash = studioContentHash(row);
 assert.match(hash, /^[0-9a-f]{64}$/);
 assert.strictEqual(studioContentHash({ ...row }), hash);
+assert.strictEqual(studioContentHash({ ...row, cover_caption: null }), hash, 'sin pie, la huella no cambia');
+assert.notStrictEqual(studioContentHash({ ...row, cover_caption: 'Foto: Ana' }), hash, 'el pie escrito en el portal cuenta como edición');
 // null, undefined y '' son lo mismo; el estado y las fechas no cuentan.
 assert.strictEqual(studioContentHash({
   ...row, dek: null, cover_image_url: '', sponsor_name: undefined, editorial_directive: '',

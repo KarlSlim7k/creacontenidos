@@ -1,6 +1,8 @@
 // CREA Panel Admin — estado central, API y carga de datos.
 // Base compartida por todos los módulos de feature (sin bundler adicional: Vite + TS).
 
+import { configTabs } from './util';
+
 export interface User {
   id: number;
   name: string;
@@ -28,6 +30,7 @@ export interface Proposal {
   section: string | null;
   slug: string | null;
   cover_image_url: string | null;
+  cover_caption: string | null;
   author_name: string | null;
   is_sponsored: boolean;
   sponsor_name: string | null;
@@ -506,6 +509,7 @@ export interface EditorDraft {
   dek: string;
   slug: string;
   cover_image_url: string;
+  cover_caption: string;
   author_name: string;
   is_sponsored: boolean;
   sponsor_name: string;
@@ -524,6 +528,8 @@ export interface EditChatHunk {
   original: string;
   suggested: string;
 }
+
+export type LoadPart = 'renders' | 'versions' | 'distChannels' | 'distLog' | 'subscribers' | 'newsletter' | 'leads' | 'devices' | 'magazines' | 'events';
 
 export interface State {
   user: User | null;
@@ -567,8 +573,6 @@ export interface State {
   radarManualCategory: string;
   radarManualTimeframe: string;
   radarManualResult: { detected: number; count: number; topics: Topic[] } | null;
-  /** Tab activo en /admin/#pipeline ('edicion' | 'programacion' | 'agenda') */
-  pipelineTab: 'edicion' | 'programacion' | 'agenda';
   /** Ventana de radar-stats: 7 | 30 */
   radarStatsDays: number;
   /** Error del fetch de radar-stats (se muestra inline en el bloque Calibración). */
@@ -635,12 +639,14 @@ export interface State {
   pickerPreview: Proposal | null;
   selectedRadarId: number | null;
   /** Historial de análisis del Motor Editorial por topic_id (R2-21). undefined =
-   * no pedido todavía; [] = pedido, sin análisis previos. Más reciente primero. */
-  radarAnalysisByTopic: Record<number, EditorialAnalysis[] | undefined>;
+   * sin respuesta todavía; null = falló la carga; [] = sin análisis previos.
+   * Más reciente primero. */
+  radarAnalysisByTopic: Record<number, EditorialAnalysis[] | null | undefined>;
   /** Nivel (1|2|3) en curso de generación, o null. Solo puede haber uno a la vez. */
   radarAnalysisBusy: 1 | 2 | 3 | null;
   configTab: string;
   showNotifications: boolean;
+  notifError: boolean;
   /** Formulario de alta/edición abierto. Los cinco (usuario, servicio, cuenta FB,
    * cliente, producción) repetían el mismo trío abierto/error/editandoId, y cerrar
    * uno exigía acordarse de limpiar sus tres campos. Solo puede haber uno abierto
@@ -678,6 +684,8 @@ export interface State {
   // sin esto, si el fetch que llena los datos de la pantalla falla, el toast
   // desaparece pero la pantalla se queda en "Cargando…" para siempre.
   dataError: string | null;
+  /** Bloques de una pantalla cuya carga falló (el resto sí cargó): sin esto se verían vacíos. */
+  loadErrors: Partial<Record<LoadPart, string>>;
   successMsg: string | null;
   soundMuted: boolean;
   deniedTarget?: string | null;
@@ -729,7 +737,7 @@ export function initialState(): State {
   radarTab: 'temas',
   radarManualTopic: '', radarManualZone: 'Perote, Veracruz', radarManualCategory: 'general', radarManualTimeframe: '24h',
   radarManualResult: null,
-  pipelineTab: 'edicion', competitorsBusy: false, radarStatsDays: 30,
+  competitorsBusy: false, radarStatsDays: 30,
   radarStatsError: null, radarTopicsHasMore: false, radarPage: 0,
   leadsStatus: 'todos', leadsPage: 0, comercialSearch: '',
   produccionesNetwork: 'todas', produccionesStatus: 'todos', produccionesSearch: '',
@@ -749,7 +757,7 @@ export function initialState(): State {
   pickerPreview: null,
   selectedRadarId: null,
   radarAnalysisByTopic: {}, radarAnalysisBusy: null,
-  configTab: 'usuarios', showNotifications: false,
+  configTab: 'usuarios', showNotifications: false, notifError: false,
   form: null, formError: null, socialBusy: false,
   socialDraft: { url: '', title: '', orientation: '', tercerTiempo: false, published: true, position: '0' },
   socialUnsaved: {},
@@ -760,7 +768,7 @@ export function initialState(): State {
   demoNote: null, dangerConfirm: null, dangerConfirmError: null,
   // isSoundMuted() y no false: es preferencia por dispositivo (localStorage), así que
   // sobrevive a cerrar sesión — es de quien usa la máquina, no de la sesión.
-  errorMsg: null, dataError: null, successMsg: null, soundMuted: isSoundMuted(),
+  errorMsg: null, dataError: null, loadErrors: {}, successMsg: null, soundMuted: isSoundMuted(),
   pwaInstallAvailable: false,
   pushEnabled: null, pushBusy: false, pushError: null,
   };
@@ -770,13 +778,24 @@ export const state: State = initialState();
 
 // render() se registra desde router.ts (evita import circular: store no importa vistas).
 let renderFn: () => void = function () {};
-export function setRender(fn: () => void) { renderFn = fn; }
+export function setRender(fn: () => void) { renderFn = () => { fn(); hideRepeatedToast(); }; }
 
 // Los toasts se pintan en su propio nodo (#toasts), fuera de #app: el auto-dismiss
 // dispara solo, 4-6s después de la acción, y con renderFn() repintaba TODA la pantalla
 // a espaldas del usuario — lo que borraba lo que estuviera escribiendo en el Editor.
 let renderToastsFn: () => void = function () {};
-export function setRenderToasts(fn: () => void) { renderToastsFn = fn; }
+export function setRenderToasts(fn: () => void) { renderToastsFn = () => { fn(); hideRepeatedToast(); }; }
+
+let errorDeCarga = false; // el aviso de error actual viene de cargar datos
+
+// Si la pantalla ya muestra la tarjeta con "Reintentar", el aviso flotante repite lo mismo.
+// Se oculta a la vista, no al lector de pantalla, y se decide en cada repintado: si la
+// tarjeta se va porque otra carga sí llegó, el aviso vuelve.
+function hideRepeatedToast() {
+  if (!errorDeCarga || !state.errorMsg) return;
+  if (!document.querySelector('.padmin-content .padmin-card > [data-action="refresh-screen"]')) return;
+  document.querySelector('.padmin-toast-error')?.classList.add('padmin-toast-repetido');
+}
 
 // Vive aquí y no en auth.ts (que importa store) para no cerrar el ciclo de imports.
 // Mismo reset que logout(), más el aviso de por qué se cayó la sesión.
@@ -803,6 +822,11 @@ function csrfToken(): string | null {
   try { return decodeURIComponent(match[1]); } catch { return null; }
 }
 
+// El error de red del navegador ("Failed to fetch") no le dice nada a quien usa el panel.
+function apiFetch(path: string, init: RequestInit): Promise<Response> {
+  return fetch(CREA_API_BASE + path, init).catch(() => { throw new Error('Sin conexión con el servidor'); });
+}
+
 export function adminApi<T = any>(path: string, opts: ApiOpts = {}): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const method = opts.method || 'GET';
@@ -810,7 +834,7 @@ export function adminApi<T = any>(path: string, opts: ApiOpts = {}): Promise<T> 
     const csrf = csrfToken();
     if (csrf) headers['X-CSRF-Token'] = csrf;
   }
-  return fetch(CREA_API_BASE + path, {
+  return apiFetch(path, {
     method,
     headers,
     credentials: 'same-origin',
@@ -842,7 +866,7 @@ export function adminApiBlob(path: string, opts: ApiOpts = {}): Promise<Blob> {
     const csrf = csrfToken();
     if (csrf) headers['X-CSRF-Token'] = csrf;
   }
-  return fetch(CREA_API_BASE + path, {
+  return apiFetch(path, {
     method,
     headers,
     credentials: 'same-origin',
@@ -899,6 +923,7 @@ export function setState(patch: Partial<State>) {
   // fallar y desaparecer en 6s no dejaba rastro de qué pasó. Se cierran con la × o al
   // navegar. Los éxitos sí caducan solos — confirmar algo dos veces no aporta nada.
   if (Object.prototype.hasOwnProperty.call(patch, 'errorMsg')) {
+    errorDeCarga = Boolean(patch.dataError); // las cargas ponen los dos a la vez
     if (patch.errorMsg) playToastSound('error');
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'successMsg')) {
@@ -970,12 +995,15 @@ export function loadRadarSummary() {
 // Historial de análisis del Motor Editorial de un topic (R2-21). No repite el
 // fetch si ya está en caché — refrescar (tras generar uno nuevo) pasa force:true.
 export function loadRadarAnalysis(topicId: number, force?: boolean) {
-  if (!force && state.radarAnalysisByTopic[topicId] !== undefined) return;
+  const cached = state.radarAnalysisByTopic[topicId];
+  if (!force && cached) return;
+  const put = (rows: EditorialAnalysis[] | null | undefined) => {
+    setState({ radarAnalysisByTopic: Object.assign({}, state.radarAnalysisByTopic, { [topicId]: rows }) });
+  };
+  if (cached === null) put(undefined); // reintento: vuelve a "cargando"
   adminApi<EditorialAnalysis[]>(`/api/listening/topics/${topicId}/analysis`)
-    .then((rows) => {
-      setState({ radarAnalysisByTopic: Object.assign({}, state.radarAnalysisByTopic, { [topicId]: rows }) });
-    })
-    .catch(() => { /* la ficha sigue mostrando "sin análisis" */ });
+    .then(put)
+    .catch(() => put(null));
 }
 
 // Candidatos del boletín (R2-33): RADAR propone por CREA Score. Se pide a
@@ -1012,7 +1040,7 @@ export function loadRadarStats() {
 // así no hay que mantener un mapa pantalla → claves que invalidar.
 export function refreshCurrentScreen() {
   const screen = state.screen;
-  setState({ data: initialData(), dataError: null });
+  setState({ data: initialData(), dataError: null, errorMsg: null, loadErrors: {} });
   // El Editor con una pieza abierta se excluye a propósito: su dato vivo es el
   // borrador que se está escribiendo, y recargarlo desde el servidor lo pisa con la
   // última versión guardada. Se refrescan las listas del picker, nunca la pieza
@@ -1020,6 +1048,7 @@ export function refreshCurrentScreen() {
   if (screen === 'editor' && state.editorDraft) {
     loadProposals('borrador', 'status=borrador');
     loadProposals('en_revision', 'status=en_revision');
+    if (state.editorProposalId) loadEditorExtras(state.editorProposalId);
     return;
   }
   loadScreenData(screen);
@@ -1033,6 +1062,20 @@ function fetchInto<K extends keyof AdminData>(path: string, key: K) {
   adminApi<AdminData[K]>(path)
     .then((r) => { setData({ [key]: r } as Partial<AdminData>); })
     .catch((err: ApiError) => { setState({ errorMsg: err.message, dataError: err.message }); });
+}
+
+function loadPart<T>(part: LoadPart, path: string, done: (result: T) => void) {
+  adminApi<T>(path).then(done)
+    .catch((err: ApiError) => { setState({ loadErrors: { ...state.loadErrors, [part]: err.message } }); });
+}
+
+// R2-38 y R2-59: renders por canal e historial de versiones, independientes del borrador.
+// Se vacían aquí y no al llegar la pieza: si contestaban antes, ese reset los borraba.
+function loadEditorExtras(id: number) {
+  state.editorRenders = null;
+  state.editorVersions = null;
+  loadPart<ContentRender[]>('renders', `/api/content/renders?proposal_id=${id}`, (editorRenders) => { setState({ editorRenders }); });
+  loadPart<ProposalVersion[]>('versions', `/api/editorial/proposals/${id}/versions`, (editorVersions) => { setState({ editorVersions }); });
 }
 
 // R2-59: autosave contra recarga accidental — es solo del navegador (localStorage),
@@ -1077,6 +1120,7 @@ export function clearEditorAutosave(proposalId: number) {
 
 export function loadScreenData(screen: Screen, extra?: number | null) {
   state.dataError = null;
+  state.loadErrors = {};
   if (screen === 'dashboard') {
     loadProposals('en_revision', 'status=en_revision');
     if (state.user!.role === 'produccion') loadProposals('mine', 'author_id=' + state.user!.id);
@@ -1086,7 +1130,7 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
     if (state.user!.role === 'director') {
       loadProposals('propuesta', 'status=propuesta');
       loadProposals('published', 'status=published');
-      adminApi<Lead[]>('/api/commercial/leads').then((r) => { setData({ leads: r }); }).catch(() => { /* tarjeta en "—" */ });
+      loadPart<Lead[]>('leads', '/api/commercial/leads', (r) => { setData({ leads: r }); });
       adminApi<ActivityEntry[]>('/api/admin/activity?limit=20').then((r) => { setData({ activity: r }); }).catch(() => { /* sin aviso de fallos */ });
     }
   } else if (screen === 'ideas') {
@@ -1099,7 +1143,7 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
       adminApi<Proposal>(`/api/editorial/proposals/${id}`).then((p) => {
         const serverDraft: EditorDraft = {
           title: p.title || '', body: p.body || '', section: p.section || '', dek: p.dek || '', slug: p.slug || '',
-          cover_image_url: p.cover_image_url || '', author_name: p.author_name || state.user!.name,
+          cover_image_url: p.cover_image_url || '', cover_caption: p.cover_caption || '', author_name: p.author_name || state.user!.name,
           is_sponsored: Boolean(p.is_sponsored), sponsor_name: p.sponsor_name || '',
           image_prompt: p.image_prompt || '', sensibilidad: p.sensibilidad || null,
           editorial_directive: p.editorial_directive || '',
@@ -1112,27 +1156,19 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
           editorProposalId: id, notaPreviewHtml: null, editorImagePrompt: null,
           editChatMessages: [], editChatPending: [], editChatModel: null, editChatProvider: null,
           editChatUsesLeft: null, editChatError: null,
-          editorRenders: null, regeneratingRenderChannel: null, editorVersions: null,
+          regeneratingRenderChannel: null,
           editorAutosavePending: autosaveDiffers ? { savedAt: autosave!.savedAt, form: autosave!.form } : null,
           editorDraft: serverDraft,
         });
         if (autosave && !autosaveDiffers) clearEditorAutosave(id); // idéntico al servidor: nada que ofrecer
       }).catch((err: ApiError) => { setState({ errorMsg: err.message, dataError: err.message }); });
-      // R2-38: estado de renders por canal — independiente del draft, best-effort
-      // (una propuesta recién creada aún no tiene ninguno, eso no es un error).
-      adminApi<ContentRender[]>(`/api/content/renders?proposal_id=${id}`)
-        .then((renders) => { setState({ editorRenders: renders }); })
-        .catch(() => { setState({ editorRenders: [] }); });
-      // R2-59: historial de versiones — mismo criterio best-effort.
-      adminApi<ProposalVersion[]>(`/api/editorial/proposals/${id}/versions`)
-        .then((versions) => { setState({ editorVersions: versions }); })
-        .catch(() => { setState({ editorVersions: [] }); });
+      loadEditorExtras(id);
     }
   } else if (screen === 'aprobacion') {
     loadProposals('en_revision', 'status=en_revision');
     loadProposals('published', 'status=published');
-    adminApi<DistChannel[]>('/api/distribution/channels').then((r) => { setData({ distChannels: r }); }).catch(() => { /* best-effort */ });
-    adminApi<DistLogEntry[]>('/api/distribution/log?limit=30').then((r) => { setData({ distLog: r }); }).catch(() => { /* best-effort */ });
+    loadPart<DistChannel[]>('distChannels', '/api/distribution/channels', (distChannels) => { setData({ distChannels }); });
+    loadPart<DistLogEntry[]>('distLog', '/api/distribution/log?limit=30', (distLog) => { setData({ distLog }); });
   } else if (screen === 'comercial') {
     fetchInto('/api/commercial/clients', 'clients');
   } else if (screen === 'leads') {
@@ -1162,18 +1198,18 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
     fetchInto('/api/admin/social', 'socialPosts');
   } else if (screen === 'publicadas') {
     loadProposals('published', 'status=published');
-    fetchInto('/api/studio/admin/magazines', 'studioMagazines');
+    loadPart<StudioMagazineItem[]>('magazines', '/api/studio/admin/magazines', (studioMagazines) => { setData({ studioMagazines }); });
   } else if (screen === 'configuracion') {
-    // Roles no-director solo ven Integraciones y Perfil (ver renderConfiguracion) — un
-    // configTab heredado ('usuarios' por default) no debe disparar fetches director-only.
+    // Un configTab heredado ('usuarios' por default) no debe disparar fetches de otro rol.
     const isDirector = state.user!.role === 'director';
-    const tab = isDirector ? state.configTab : (state.configTab === 'perfil' ? 'perfil' : 'integraciones');
+    const tabs = configTabs(state.user!.role, state.requiresTwoFaSetup);
+    const tab = tabs.includes(state.configTab) ? state.configTab : tabs[0];
     if (tab === 'usuarios') fetchInto('/api/auth/users', 'users');
     if (tab === 'permisos' && !state.data.roleModules) fetchInto('/api/auth/roles', 'roleModules');
     if (tab === 'integraciones') fetchInto('/api/admin/integrations', 'integrations');
     if (tab === 'newsletter') {
-      fetchInto('/api/newsletter/settings', 'newsletterSettings');
-      fetchInto('/api/newsletter/events', 'newsletterEvents');
+      if (isDirector) fetchInto('/api/newsletter/settings', 'newsletterSettings');
+      loadPart<NewsletterEvent[]>('events', '/api/newsletter/events', (r) => { setData({ newsletterEvents: r }); });
     }
     if (tab === 'servicios') fetchInto('/api/commercial/services', 'services');
     if (tab === 'cuentas-fb') fetchInto('/api/listening/competitors/accounts', 'fbAccounts');
@@ -1181,17 +1217,15 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
     if (tab === 'perfil') {
       fetchInto('/api/auth/me', 'myProfile');
       if (isDirector && !state.requiresTwoFaSetup) fetchInto('/api/admin/editorial-settings', 'editorialSettings');
-      if (!state.requiresTwoFaSetup) fetchInto('/api/auth/devices', 'trustedDevices');
+      if (!state.requiresTwoFaSetup) loadPart<TrustedDevice[]>('devices', '/api/auth/devices', (r) => { setData({ trustedDevices: r }); });
     }
   } else if (screen === 'hermes') {
     fetchInto('/api/admin/activity?limit=20', 'activity');
   } else if (screen === 'pipeline') {
     fetchInto('/api/editorial/pipeline', 'pipeline');
-    fetchInto('/api/newsletter/settings', 'newsletterSettings');
-    fetchInto('/api/newsletter/events', 'newsletterEvents');
-    adminApi<{ count: number }>('/api/newsletter/subscribers/count').then((r) => { setState({ newsletterSubscriberCount: r.count }); }).catch(() => { /* best-effort */ });
+    loadPart<{ count: number }>('subscribers', '/api/newsletter/subscribers/count', (r) => { setState({ newsletterSubscriberCount: r.count }); });
     if (!state.newsletterContent) {
-      adminApi<NewsletterContent | null>('/api/newsletter/pending').then((r) => { if (r) setState({ newsletterContent: r }); }).catch(() => { /* best-effort */ });
+      loadPart<NewsletterContent | null>('newsletter', '/api/newsletter/pending', (r) => { if (r) setState({ newsletterContent: r }); });
     }
   }
 }

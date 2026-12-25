@@ -1,26 +1,26 @@
 ---
-import { SECTIONS } from '../lib/sections';
-import { seccionHref } from '../lib/format';
+import { NAV_LINKS, ariaCurrent } from './editorial/nav';
 import NewsletterForm from './NewsletterForm.astro';
 import MenuToggleScript from './MenuToggleScript.astro';
 
 interface Props {
   estudioHref?: string;
-  extraLinks?: { href: string; label: string; color?: string }[];
+  extraLinks?: { href: string; label: string; color?: string }[]; // ignorado: los destinos salen de NAV_LINKS
   showNewsletter?: boolean;
 }
-const { estudioHref = '/estudio', extraLinks = [], showNewsletter = false } = Astro.props;
+const { estudioHref = '/estudio', showNewsletter = false } = Astro.props;
 ---
-<div class="mobile-menu" role="navigation" aria-label="Menú">
+<dialog class="mobile-menu" aria-label="Menú">
   <div class="head">
     <span class="title">Menú</span>
     <button class="close" data-menu-close aria-label="Cerrar menú">&times;</button>
   </div>
-  {SECTIONS.map((s) => <a href={seccionHref(s)}>{s}</a>)}
-  {extraLinks.map((l) => <a href={l.href} style={l.color ? `color:${l.color};` : undefined}>{l.label}</a>)}
-  <a href={estudioHref} style="color:var(--brand);">Visitar Estudio &rarr;</a>
+  <nav aria-label="Principal">
+    {NAV_LINKS.map((l) => <a href={l.href} aria-current={ariaCurrent(Astro.url.pathname, l.href)}>{l.label}</a>)}
+    <a href={estudioHref} style="color:var(--brand);">Visitar Estudio &rarr;</a>
+  </nav>
 
   {showNewsletter && <NewsletterForm idPrefix="nl-menu" />}
-</div>
+</dialog>
 
 <MenuToggleScript />

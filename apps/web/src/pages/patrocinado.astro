@@ -2,40 +2,40 @@
 import EditorialLayout from '../layouts/EditorialLayout.astro';
 import EmptyState from '../components/EmptyState.astro';
 import SponsorCard from '../components/SponsorCard.astro';
-import FooterEditorial from '../components/editorial/FooterEditorial.astro';
-import { creaApiOrFail, OFFLINE_STATE, type Article } from '../lib/api';
+import Pagination from '../components/Pagination.astro';
+import { creaApiOrFail, pageNumber, OFFLINE_STATE, type Article } from '../lib/api';
 
-const { data: articles, failed } = await creaApiOrFail<Article[]>('/api/public/articles?sponsored=true&limit=50', []);
+const PER_PAGE = 24;
+const page = pageNumber(Astro.url);
+// Se pide una de más para saber si hay página siguiente.
+const { data, failed } = await creaApiOrFail<Article[]>(`/api/public/articles?sponsored=true&limit=${PER_PAGE + 1}&offset=${(page - 1) * PER_PAGE}`, []);
+const articles = data.slice(0, PER_PAGE);
 ---
 <EditorialLayout
   title="Contenido patrocinado"
   description="Contenido patrocinado por negocios locales de Perote, siempre señalado con claridad y producido con el estándar editorial de CREA."
 >
-  <main class="container" style="padding-top:32px;padding-bottom:30px;">
+  <main class="container" style="padding-top:32px;padding-bottom:40px;">
     <div class="eyebrow" style="margin-bottom:8px;">ALIADOS DE CREA</div>
-    <h1 style="font-size:30px;margin:0 0 8px;">Contenido patrocinado</h1>
-    <p class="card-dek" style="font-size:13px;margin:0 0 26px;max-width:560px;">Notas producidas en colaboración con negocios del corredor Perote &middot; Xalapa &middot; Puebla. <a href="/estudio/servicios" style="color:var(--accent-text);text-decoration:underline;">&iquest;Quieres anunciar tu negocio?</a></p>
+    <h1 style="font-size:clamp(26px,6vw,32px);line-height:1.2;margin:0 0 10px;text-wrap:balance;">Contenido patrocinado</h1>
+    <p class="card-dek" style="margin:0 0 26px;max-width:560px;">Notas producidas en colaboración con negocios del corredor Perote &middot; Xalapa &middot; Puebla. <a href="/estudio/servicios" style="color:var(--accent-text);text-decoration:underline;">&iquest;Quieres anunciar tu negocio?</a></p>
 
-    <div class="grid grid-3">
-      {failed ? (
-        <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} />
-      ) : articles.length === 0 ? (
-        <EmptyState
-          title="Aún no hay contenido patrocinado"
-          body="Cuando publiquemos una colaboración con alguna marca la vas a encontrar aquí."
-          cta={{ href: '/estudio/servicios', label: 'Conoce cómo patrocinar' }}
-        />
-      ) : (
-        articles.map((a) => <SponsorCard article={a} />)
-      )}
-    </div>
+    {failed ? (
+      <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} />
+    ) : articles.length === 0 && page > 1 ? (
+      <EmptyState title="No hay más contenido" body="Ya llegaste al final de las colaboraciones." cta={{ href: '/patrocinado', label: 'Ver las más recientes' }} />
+    ) : articles.length === 0 ? (
+      <EmptyState
+        title="Aún no hay contenido patrocinado"
+        body="Cuando publiquemos una colaboración con alguna marca la vas a encontrar aquí."
+        cta={{ href: '/estudio/servicios', label: 'Conoce cómo patrocinar' }}
+      />
+    ) : (
+      <>
+        <h2 class="visually-hidden">Colaboraciones</h2>
+        <div class="grid grid-3">{articles.map((a) => <SponsorCard article={a} />)}</div>
+        <Pagination page={page} hasNext={data.length > PER_PAGE} basePath="/patrocinado" />
+      </>
+    )}
   </main>
-
-  <Fragment slot="footer">
-    <FooterEditorial links={[
-      { href: '/comunidad', label: 'Comunidad' },
-      { href: '/estudio/servicios', label: 'Anunciar con CREA' },
-      { href: '/estudio/contacto', label: 'Contacto' },
-    ]} />
-  </Fragment>
 </EditorialLayout>

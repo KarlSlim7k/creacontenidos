@@ -10,10 +10,18 @@ const { article: a } = Astro.props;
 const href = notaHref(a.slug);
 ---
 <article>
-  <a href={href} aria-label={`Leer: ${a.title}`}>
-    <Cover coverUrl={a.cover_image_url} section={a.sponsor_name || 'CREA'} class="ratio-4-3" style="margin-bottom:8px;" sponsored />
+  <a href={href} class="sp-cover" tabindex="-1" aria-hidden="true">
+    <Cover coverUrl={a.cover_image_url} section={a.sponsor_name || 'CREA'} class="ratio-4-3" sponsored />
   </a>
-  <p class="card-title" style="font-size:13px;margin-bottom:5px;"><a href={href}>{a.title}</a></p>
-  <p class="card-dek" style="margin-bottom:6px;">{a.dek}</p>
-  <div style="font-size:11px;color:var(--accent-text);font-weight:500;">Patrocinado por: {a.sponsor_name || 'CREA Contenidos'}</div>
+  <p class="card-title line-clamp-4"><a href={href}>{a.title}</a></p>
+  {a.dek && <p class="card-dek line-clamp-3">{a.dek}</p>}
+  <div class="sp-by">Patrocinado por: {a.sponsor_name || 'CREA Contenidos'}</div>
 </article>
+
+<style>
+  article { min-width: 0; }
+  .sp-cover { display: block; margin-bottom: 8px; }
+  .card-title { font-size: 18px; margin-bottom: 6px; }
+  .card-dek { margin-bottom: 6px; }
+  .sp-by { font-size: 13px; color: var(--accent-text); font-weight: 500; }
+</style>

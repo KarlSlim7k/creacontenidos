@@ -107,7 +107,7 @@ router.delete('/ideas/:id', requireAuth, requireRole('director'), async (req, re
 // SPA no es una frontera de seguridad: la API necesita el mismo gate.
 router.use('/proposals', requireAuth, requireRole('director', 'produccion'));
 
-const PROPOSAL_FIELDS = `id, topic_id, format, title, body, dek, section, slug, cover_image_url,
+const PROPOSAL_FIELDS = `id, topic_id, format, title, body, dek, section, slug, cover_image_url, cover_caption,
   author_name, is_sponsored, sponsor_name, image_prompt, editorial_directive,
   angulo, sensibilidad, origin, status, author_id, review_comment, review_reason_code, published_at, created_at, updated_at, view_count, external_source`;
 
@@ -201,7 +201,7 @@ router.patch('/proposals/:id/reject', requireAuth, requireRole('director', 'prod
 });
 
 // Editor: guardar borrador (título, cuerpo, sección, SEO, imagen, autor, patrocinio...). Solo mientras está en 'borrador'.
-const DRAFT_FIELDS = { title: 400, dek: 300, section: 40, slug: 200, cover_image_url: 500, author_name: 200, sponsor_name: 200, editorial_directive: 2000 };
+const DRAFT_FIELDS = { title: 400, dek: 300, section: 40, slug: 200, cover_image_url: 500, cover_caption: 300, author_name: 200, sponsor_name: 200, editorial_directive: 2000 };
 router.patch('/proposals/:id/draft', requireAuth, async (req, res, next) => {
   try {
     if (!(await requireStatus(req.params.id, 'borrador', res))) return;
@@ -249,7 +249,8 @@ router.patch('/proposals/:id/draft', requireAuth, async (req, res, next) => {
     // del panel — best-effort, nunca tumba el guardado real. El autosave del
     // navegador (recarga accidental) es solo local y no pasa por aquí.
     if (req.body.body !== undefined) {
-      pool.query(
+      // Se espera: el panel relee el historial en cuanto recibe la respuesta.
+      await pool.query(
         'INSERT INTO content_proposal_versions (proposal_id, source, title, body, created_by) VALUES ($1, $2, $3, $4, $5)',
         [req.params.id, 'human_save', rows[0].title, rows[0].body, req.user.id]
       ).catch(() => {});

@@ -95,7 +95,7 @@ async function main() {
     // 6. Rate limit: ráfaga hasta pasar 300 req/15min → 429. (Va al final:
     // deja la IP limitada en este proceso de server, que muere al salir.)
     const statuses = await Promise.all(
-      Array.from({ length: 320 }, () => fetch(`${BASE}/api/public/articles?limit=1`).then((r) => r.status))
+      Array.from({ length: 320 }, () => fetch(`${BASE}/api/public/articles?limit=1`, { headers: { 'X-Forwarded-For': '203.0.113.10' } }).then((r) => r.status))
     );
     assert.ok(statuses.includes(429), 'la ráfaga nunca recibió 429');
 

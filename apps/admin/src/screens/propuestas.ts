@@ -1,9 +1,7 @@
 // CREA Panel Admin — pantalla Propuestas IA.
 import { state, type Proposal } from '../store';
-import { esc, loadingCard, errorCard } from '../util';
+import { esc, badge, loadingCard, errorCard, STATUS_LABEL, formatLabel } from '../util';
 import { reasonSelectOptions, reasonLabel } from '../reasons';
-
-const sensColorMap: Record<string, string> = { verde: 'var(--brand)', amarillo: 'var(--accent-2)', rojo: 'var(--danger)' };
 
 function renderPropuestasRechazadas(): string {
   const rechazadas = state.data.proposalsByKey.rechazada;
@@ -11,8 +9,8 @@ function renderPropuestasRechazadas(): string {
   return `<p class="padmin-section-title" style="margin-top:24px;">Rechazadas</p>
     <div class="padmin-card">${rechazadas.map((p: Proposal) => {
       const reason = reasonLabel(p.review_reason_code);
-      return `<div class="padmin-row"><div><p class="padmin-row-title">${esc(p.title)}</p><p class="padmin-row-meta">${reason ? `<b>${esc(reason)}</b> · ` : ''}${esc(p.review_comment || '')}</p></div>
-        <button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="delete-propuesta" data-id="${p.id}">Eliminar</button></div>`;
+      return `<div class="padmin-row"><div><p class="padmin-row-title padmin-titular">${esc(p.title)}</p><p class="padmin-row-meta">${reason ? `<b>${esc(reason)}</b> · ` : ''}${esc(p.review_comment || '')}</p></div>
+        <button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="delete-propuesta" data-id="${p.id}">Eliminar</button></div>`;
     }).join('')}</div>`;
 }
 
@@ -26,9 +24,9 @@ export function renderPropuestas(): string {
       const isRejecting = state.propuestaRejecting === p.id;
       let body: string;
       if (isRejecting) {
-        body = `<div><label style="font-size:11px;color:var(--text-mute);display:block;margin:0 0 6px;">Motivo del rechazo</label>
-          <select id="reject-code-${p.id}" style="width:100%;border:0.5px solid var(--line-soft);border-radius:6px;background:var(--bg-admin);margin-bottom:8px;padding:8px;font:inherit;font-size:12px;box-sizing:border-box;">${reasonSelectOptions()}</select>
-          <textarea id="reject-reason-${p.id}" placeholder="Describe el motivo con más detalle..." style="width:100%;min-height:56px;border:0.5px solid var(--line-soft);border-radius:6px;background:var(--bg-admin);margin-bottom:8px;padding:8px;font:inherit;font-size:12px;box-sizing:border-box;"></textarea>
+        body = `<div><div class="padmin-field" style="margin-bottom:8px;"><label for="reject-code-${p.id}">Motivo del rechazo</label>
+          <select id="reject-code-${p.id}">${reasonSelectOptions()}</select></div>
+          <div class="padmin-field" style="margin-bottom:8px;"><textarea id="reject-reason-${p.id}" aria-label="Detalle del motivo del rechazo" placeholder="Describe el motivo con más detalle..." style="min-height:56px;"></textarea></div>
           <button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="confirm-reject-propuesta" data-id="${p.id}">Confirmar rechazo</button></div>`;
       } else {
         body = `<div style="display:flex;gap:6px;">
@@ -37,9 +35,11 @@ export function renderPropuestas(): string {
         </div>`;
       }
       return `<div class="padmin-propuesta-card">
-        <span class="padmin-sens-dot" style="background:${sensColorMap[p.sensibilidad || ''] || 'var(--text-mute)'};"></span>
-        <p style="font-size:10px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);display:inline-block;padding:3px 8px;border-radius:4px;margin:0 0 10px;">${esc(p.format)}</p>
-        <p style="font-size:13px;font-weight:500;color:var(--text);margin:0 0 10px;line-height:1.35;">${esc(p.title)}</p>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;">
+          <span style="font-size:10px;font-weight:600;color:var(--accent-text);background:var(--accent-soft);padding:3px 8px;border-radius:4px;">${esc(formatLabel(p.format))}</span>
+          ${STATUS_LABEL['sens_' + p.sensibilidad] ? badge('sens_' + p.sensibilidad) : ''}
+        </div>
+        <p class="padmin-titular" style="font-size:13px;color:var(--text);margin:0 0 10px;">${esc(p.title)}</p>
         <p style="font-size:12px;color:var(--text-2);margin:0 0 16px;line-height:1.4;">${esc(p.angulo || '')}</p>
         ${body}
       </div>`;

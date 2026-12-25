@@ -1,9 +1,9 @@
 // CREA Panel Admin — pantalla Bandeja de ideas.
 import { state, type Idea } from '../store';
-import { esc, badge, loadingCard, errorCard, STATUS_LABEL, initialsOf } from '../util';
+import { esc, badge, loadingCard, errorCard, STATUS_LABEL, initialsOf, capitalize } from '../util';
 
 function ideaCard(i: Idea, canMove: boolean): string {
-  const moveHtml = canMove ? `<select data-action="move-idea" data-id="${i.id}" style="font-size:10px;border:0.5px solid var(--line-soft);border-radius:4px;padding:2px 4px;">${
+  const moveHtml = canMove ? `<select id="move-idea-${i.id}" data-action="move-idea" data-id="${i.id}" aria-label="Mover idea: ${esc(i.title)}" style="border:0.5px solid var(--line-soft);border-radius:4px;padding:2px 4px;">${
     ['nueva', 'en_analisis', 'aprobada', 'descartada'].map((c) =>
       `<option value="${c}"${i.column_status === c ? ' selected' : ''}>${esc(STATUS_LABEL[c])}</option>`
     ).join('')
@@ -11,8 +11,8 @@ function ideaCard(i: Idea, canMove: boolean): string {
   const deleteHtml = (canMove && state.user!.role === 'director')
     ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" style="margin-top:8px;" data-action="delete-idea" data-id="${i.id}">Eliminar</button>` : '';
   return `<div class="padmin-idea-card${i.column_status === 'descartada' ? ' discarded' : ''}">
-    <p class="padmin-idea-cat">${esc(i.category || '')}</p>
-    <p class="padmin-idea-title">${esc(i.title)}</p>
+    <p class="padmin-idea-cat">${esc(capitalize(i.category || ''))}</p>
+    <p class="padmin-idea-title padmin-titular">${esc(i.title)}</p>
     <div class="padmin-idea-foot"><span class="padmin-idea-score">${i.score != null ? 'Score ' + i.score : ''}</span><span class="padmin-idea-avatar">${initialsOf(i.collaborator_name)}</span></div>
     ${moveHtml ? `<div style="margin-top:8px;">${moveHtml}</div>` : ''}
     ${deleteHtml}
@@ -23,10 +23,8 @@ function ideasKanban(): string {
   const ideas = state.data.ideas;
   if (!ideas) return state.dataError ? errorCard({ message: state.dataError }) : loadingCard();
   const canMove = state.user!.role === 'director' || state.user!.role === 'produccion';
-  const cols = [
-    { title: 'NUEVA', key: 'nueva' }, { title: 'EN ANÁLISIS', key: 'en_analisis' },
-    { title: 'APROBADA', key: 'aprobada' }, { title: 'DESCARTADA', key: 'descartada' },
-  ].map((c) => ({ title: c.title, items: ideas.filter((i: Idea) => i.column_status === c.key) }));
+  const cols = ['nueva', 'en_analisis', 'aprobada', 'descartada']
+    .map((key) => ({ title: STATUS_LABEL[key], items: ideas.filter((i: Idea) => i.column_status === key) }));
   return `<div>
     <h1 class="padmin-h1">Bandeja de ideas</h1><p class="padmin-lede">Flujo editorial de ideas propuestas.</p>
     <div class="padmin-kanban">${cols.map((col) =>
@@ -54,7 +52,7 @@ function ideasMine(): string {
     </div>
     <p style="font-size:12px;font-weight:600;color:var(--text);margin:0 0 12px;">Estado de tus ideas</p>
     <div class="padmin-card">${ideas.length ? ideas.map((i: Idea) =>
-      `<div class="padmin-row"><div><p class="padmin-row-title">${esc(i.title)}</p><p class="padmin-row-meta">${esc(i.category || '')}</p></div>${badge(i.column_status)}</div>`
+      `<div class="padmin-row"><div><p class="padmin-row-title padmin-titular">${esc(i.title)}</p><p class="padmin-row-meta">${esc(capitalize(i.category || ''))}</p></div>${badge(i.column_status)}</div>`
     ).join('') : '<div class="padmin-row"><p class="padmin-row-meta">Todavía no envías ninguna idea.</p></div>'}</div>
   </div>`;
 }

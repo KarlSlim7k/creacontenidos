@@ -1,7 +1,7 @@
 // CREA Panel Admin — pantalla Configuración (tabs: usuarios, permisos, integraciones,
 // newsletter, servicios, cuentas FB, métricas del sitio).
 import { state, type AdminUser, type Integration, type NewsletterEvent, type Service, type FbAccount, type TrustedDevice } from '../store';
-import { esc, loadingCard, errorCard, relativeTime, roleLabels, navItemsAll, badge } from '../util';
+import { esc, loadingCard, errorCard, relativeTime, roleLabels, navItemsAll, badge, dateOnly, configTabs } from '../util';
 import { isPwaInstalled, isIosDevice, pushSupported } from '../pwa';
 import { icon } from '../icons';
 
@@ -65,18 +65,18 @@ export function renderConfigUsuarios(): string {
     `<div class="padmin-card" style="padding:16px;margin-bottom:16px;max-width:760px;">
       ${errorHtml}
       <form data-action="submit-new-user" class="padmin-grid2" style="gap:10px;">
-        <div class="padmin-field" style="margin:0;"><label>Nombre</label><input id="nu-name" type="text" required value="${esc(editing ? editing.name : '')}"></div>
-        <div class="padmin-field" style="margin:0;"><label>Correo</label><input id="nu-email" type="email" required value="${esc(editing ? editing.email : '')}"></div>
-        <div class="padmin-field" style="margin:0;"><label>${editing ? 'Nueva contraseña (opcional)' : 'Contraseña'}</label><input id="nu-password" type="password"${editing ? '' : ' required'}></div>
-        <div class="padmin-field" style="margin:0;"><label>Rol</label><select id="nu-role">${Object.keys(roleLabels).map((r) => `<option value="${r}"${editing && editing.role === r ? ' selected' : ''}>${esc(roleLabels[r])}</option>`).join('')}</select></div>
-        <div class="padmin-field" style="margin:0;"><label>Código 2FA del director</label><input id="nu-2fa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="64" required></div>
+        <div class="padmin-field" style="margin:0;"><label for="nu-name">Nombre</label><input id="nu-name" type="text" required value="${esc(editing ? editing.name : '')}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="nu-email">Correo</label><input id="nu-email" type="email" required value="${esc(editing ? editing.email : '')}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="nu-password">${editing ? 'Nueva contraseña (opcional)' : 'Contraseña'}</label><input id="nu-password" type="password"${editing ? '' : ' required'}></div>
+        <div class="padmin-field" style="margin:0;"><label for="nu-role">Rol</label><select id="nu-role">${Object.keys(roleLabels).map((r) => `<option value="${r}"${editing && editing.role === r ? ' selected' : ''}>${esc(roleLabels[r])}</option>`).join('')}</select></div>
+        <div class="padmin-field" style="margin:0;"><label for="nu-2fa-code">Código 2FA del director</label><input id="nu-2fa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="64" required></div>
         <div style="grid-column:1 / -1;display:flex;gap:8px;"><button type="submit" class="padmin-btn padmin-btn-sm">${editing ? 'Guardar cambios' : 'Crear usuario'}</button><button type="button" class="padmin-btn-outline" data-action="close-new-user">Cancelar</button></div>
       </form>
     </div>`
   ) : '<button type="button" class="padmin-btn padmin-btn-sm" style="margin-bottom:16px;" data-action="open-new-user">+ Nuevo usuario</button>';
 
   return formHtml + `<div class="padmin-card" style="max-width:760px;">
-    <div class="padmin-table-head padmin-cols-users"><span>NOMBRE</span><span>ROL</span><span>ESTADO</span><span></span></div>
+    <div class="padmin-table-head padmin-cols-users"><span>Nombre</span><span>Rol</span><span>Estado</span><span></span></div>
     ${users.map((u: AdminUser) => {
       return `<div class="padmin-table-row padmin-cols-users">
         <span class="padmin-t-body">${esc(u.name)}</span>
@@ -94,12 +94,13 @@ export function renderConfigPermisos(): string {
   const roles = state.data.roleModules;
   if (!roles) return state.dataError ? errorCard({ message: state.dataError }) : loadingCard();
   const roleOrder = ['director', 'produccion', 'comercial', 'colaborador'];
-  const mark = (v: boolean) => v ? `<span style="color:var(--brand);display:inline-flex;align-items:center;">${icon('check', { size: 14 })}</span>` : '<span style="color:var(--line);">—</span>';
+  const roleShort = ['Director', 'Producción', 'Comercial', 'Colaborador'];
+  const mark = (v: boolean) => v ? `<span role="img" aria-label="Sí" style="color:var(--brand);display:inline-flex;align-items:center;vertical-align:middle;">${icon('check', { size: 14 })}</span>` : '<span role="img" aria-label="No" style="color:var(--line);">—</span>';
   return `<div class="padmin-card" style="max-width:780px;overflow:auto;">
-    <div class="padmin-table-head padmin-cols-permisos"><span>MÓDULO</span><span>DIRECTOR</span><span>PRODUCCIÓN</span><span>COMERCIAL</span><span>COLABORADOR</span></div>
+    <div class="padmin-table-head padmin-cols-permisos"><span>Módulo</span><span>Director</span><span>Producción</span><span>Comercial</span><span>Colaborador</span></div>
     ${navItemsAll.map((n) =>
-      `<div class="padmin-table-row padmin-cols-permisos"><span class="padmin-t-body">${esc(n.label)}</span>${roleOrder.map((r) =>
-        `<span style="font-weight:600;">${mark((roles[r] || []).indexOf(n.id) !== -1)}</span>`
+      `<div class="padmin-table-row padmin-cols-permisos"><span class="padmin-t-body">${esc(n.label)}</span>${roleOrder.map((r, i) =>
+        `<span data-label="${roleShort[i]}" style="font-weight:600;">${mark((roles[r] || []).indexOf(n.id) !== -1)}</span>`
       ).join('')}</div>`
     ).join('')}</div>`;
 }
@@ -116,41 +117,48 @@ export function renderConfigIntegraciones(): string {
 }
 
 export function renderConfigNewsletter(): string {
+  // El horario es solo de Director: la API niega a Producción el PATCH de /settings.
+  return (state.user!.role === 'director' ? renderConfigHorario() : '') + renderConfigAgenda();
+}
+
+function renderConfigHorario(): string {
   const settings = state.data.newsletterSettings;
   if (!settings) return state.dataError ? errorCard({ message: state.dataError }) : loadingCard();
   const hours = Array.from({ length: 24 }, (_, i) => i);
   const minutes = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
-  return `<div class="padmin-card" style="max-width:480px;padding:20px;">
+  return `<div class="padmin-card" style="max-width:480px;padding:20px;margin-bottom:16px;">
+    <p class="padmin-section-title" style="margin-bottom:10px;">Horario del boletín</p>
     <form data-action="submit-newsletter-settings">
       <div class="padmin-field padmin-field-inline">
         <input id="nls-enabled" type="checkbox"${settings.enabled ? ' checked' : ''}>
-        <label for="nls-enabled">Envío automático diario activo</label>
+        <label for="nls-enabled">Preparar el boletín cada día</label>
       </div>
-      <p class="padmin-t-hint">A la hora configurada, el sistema genera el contenido (clima real + IA) y lo deja pendiente de aprobación en Pipeline → Buenos días, Perote. Nunca se envía solo.</p>
+      <p class="padmin-t-hint">A la hora configurada, el sistema genera el contenido (clima real + IA) y lo deja pendiente de aprobación en Buenos días, Perote. Nunca se envía solo.</p>
       <div class="padmin-editor-grid2">
-        <div class="padmin-field" style="margin:0;"><label>Hora</label><select id="nls-hour">${hours.map((h) => `<option value="${h}"${h === settings.send_hour ? ' selected' : ''}>${String(h).padStart(2, '0')}</option>`).join('')}</select></div>
-        <div class="padmin-field" style="margin:0;"><label>Minuto</label><select id="nls-minute">${minutes.map((m) => `<option value="${m}"${m === settings.send_minute ? ' selected' : ''}>${String(m).padStart(2, '0')}</option>`).join('')}</select></div>
+        <div class="padmin-field" style="margin:0;"><label for="nls-hour">Hora</label><select id="nls-hour">${hours.map((h) => `<option value="${h}"${h === settings.send_hour ? ' selected' : ''}>${String(h).padStart(2, '0')}</option>`).join('')}</select></div>
+        <div class="padmin-field" style="margin:0;"><label for="nls-minute">Minuto</label><select id="nls-minute">${minutes.map((m) => `<option value="${m}"${m === settings.send_minute ? ' selected' : ''}>${String(m).padStart(2, '0')}</option>`).join('')}</select></div>
       </div>
       <p style="font-size:11px;color:var(--mute-2);margin:10px 0 14px;">Zona horaria: America/Mexico_City.</p>
-      ${state.errorMsg ? `<p style="font-size:12px;color:var(--danger);margin:0 0 10px;">${esc(state.errorMsg)}</p>` : ''}
       <button type="submit" class="padmin-btn padmin-btn-sm">Guardar</button>
     </form>
-  </div>${renderConfigAgenda()}`;
+  </div>`;
 }
 
 export function renderConfigAgenda(): string {
   const events = state.data.newsletterEvents;
-  return `<div class="padmin-card" style="max-width:480px;padding:20px;margin-top:16px;">
+  const error = state.loadErrors.events;
+  return `<div class="padmin-card" style="max-width:480px;padding:20px;">
     <p class="padmin-section-title" style="margin-bottom:10px;">Agenda del newsletter</p>
     <p class="padmin-t-hint">Eventos reales del día (cortes de agua, eventos culturales, partidos, trámites). Sin esto, la sección "Agenda" del newsletter queda vacía — nunca se inventa.</p>
-    <form data-action="submit-newsletter-event" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <input id="ne-date" type="date" required style="flex:0 0 150px;">
-      <input id="ne-title" type="text" placeholder="Ej. Corte de agua en colonia Centro, 9am-2pm" required style="flex:1;min-width:200px;">
-      <button type="submit" class="padmin-btn-sm">Agregar</button>
+    <form data-action="submit-newsletter-event" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="padmin-field" style="margin:0;flex:0 0 150px;"><label for="ne-date">Fecha</label><input id="ne-date" type="date" required></div>
+      <div class="padmin-field" style="margin:0;flex:1;min-width:200px;"><label for="ne-title">Evento</label><input id="ne-title" type="text" placeholder="Ej. Corte de agua en colonia Centro, 9am-2pm" required></div>
+      <button type="submit" class="padmin-btn-sm padmin-btn-outline">Agregar</button>
     </form>
-    ${events == null ? loadingCard() : (events.length ? events.map((ev: NewsletterEvent) =>
-      `<div class="padmin-row" style="padding:8px 0;"><div><p class="padmin-row-title" style="font-size:13px;">${esc(ev.title)}</p><p class="padmin-row-meta">${esc(ev.event_date)}</p></div>
-        <button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="delete-newsletter-event" data-id="${ev.id}">Eliminar</button></div>`
+    ${error ? errorCard({ message: error }) : ''}
+    ${events == null ? (error ? '' : loadingCard()) : (events.length ? events.map((ev: NewsletterEvent) =>
+      `<div class="padmin-row" style="padding:8px 0;"><div><p class="padmin-row-title" style="font-size:13px;">${esc(ev.title)}</p><p class="padmin-row-meta">${dateOnly(ev.event_date)}</p></div>
+        <button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="delete-newsletter-event" data-id="${ev.id}">Eliminar</button></div>`
     ).join('') : '<p class="padmin-lede">Sin eventos próximos cargados.</p>')}
   </div>`;
 }
@@ -165,20 +173,20 @@ export function renderConfigServicios(): string {
     `<div class="padmin-card" style="padding:16px;margin-bottom:16px;max-width:640px;">
       ${errorHtml}
       <form data-action="submit-service" class="padmin-grid2" style="gap:10px;">
-        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label>Nombre del paquete</label><input id="sv-name" type="text" required value="${esc(editing ? editing.name : '')}"></div>
-        <div class="padmin-field" style="margin:0;"><label>Precio (texto libre)</label><input id="sv-price" type="text" placeholder="$2,500–$5,000 MXN/mes" required value="${esc(editing ? editing.price_label : '')}"></div>
-        <div class="padmin-field" style="margin:0;"><label>Interés para el form de contacto</label><input id="sv-interest" type="text" placeholder="Otro" value="${esc(editing ? editing.cta_interest : '')}"></div>
-        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label>Descripción</label><textarea id="sv-desc" required style="min-height:70px;">${esc(editing ? editing.description : '')}</textarea></div>
-        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label>Qué incluye (una por línea)</label><textarea id="sv-features" style="min-height:70px;">${esc(editing ? (editing.features || []).join('\n') : '')}</textarea></div>
-        <div class="padmin-field" style="margin:0;"><label>Orden</label><input id="sv-order" type="number" value="${editing ? editing.sort_order : services.length}"></div>
-        <div class="padmin-field padmin-field-inline" style="margin:0;padding-top:18px;"><input id="sv-active" type="checkbox"${editing ? (editing.active ? ' checked' : '') : ' checked'}><label>Activo (visible en el sitio)</label></div>
+        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="sv-name">Nombre del paquete</label><input id="sv-name" type="text" required value="${esc(editing ? editing.name : '')}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="sv-price">Precio (texto libre)</label><input id="sv-price" type="text" placeholder="$2,500–$5,000 MXN/mes" required value="${esc(editing ? editing.price_label : '')}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="sv-interest">Interés para el form de contacto</label><input id="sv-interest" type="text" placeholder="Otro" value="${esc(editing ? editing.cta_interest : '')}"></div>
+        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="sv-desc">Descripción</label><textarea id="sv-desc" required style="min-height:70px;">${esc(editing ? editing.description : '')}</textarea></div>
+        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="sv-features">Qué incluye (una por línea)</label><textarea id="sv-features" style="min-height:70px;">${esc(editing ? (editing.features || []).join('\n') : '')}</textarea></div>
+        <div class="padmin-field" style="margin:0;"><label for="sv-order">Orden</label><input id="sv-order" type="number" value="${editing ? editing.sort_order : services.length}"></div>
+        <div class="padmin-field padmin-field-inline" style="margin:0;padding-top:18px;"><input id="sv-active" type="checkbox" style="width:24px;height:24px;"${editing ? (editing.active ? ' checked' : '') : ' checked'}><label for="sv-active">Activo (visible en el sitio)</label></div>
         <div style="grid-column:1 / -1;display:flex;gap:8px;"><button type="submit" class="padmin-btn padmin-btn-sm">${editing ? 'Guardar cambios' : 'Crear paquete'}</button><button type="button" class="padmin-btn-outline" data-action="close-service-form">Cancelar</button></div>
       </form>
     </div>`
   ) : '<button type="button" class="padmin-btn padmin-btn-sm" style="margin-bottom:16px;" data-action="open-new-service">+ Nuevo servicio</button>';
 
   return formHtml + `<div class="padmin-card" style="max-width:780px;">
-    <div class="padmin-table-head padmin-cols-services"><span>NOMBRE</span><span>PRECIO</span><span>ESTADO</span><span></span></div>
+    <div class="padmin-table-head padmin-cols-services"><span>Nombre</span><span>Precio</span><span>Estado</span><span></span></div>
     ${services.length ? services.map((s: Service) => {
       return `<div class="padmin-table-row padmin-cols-services">
         <span class="padmin-t-body">${esc(s.name)}</span>
@@ -186,7 +194,7 @@ export function renderConfigServicios(): string {
         ${badge(s.active ? 'activo' : 'inactivo')}
         <span style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="edit-service" data-id="${s.id}">Editar</button>
-          <button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="delete-service" data-id="${s.id}">Borrar</button>
+          <button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="delete-service" data-id="${s.id}">Borrar</button>
         </span>
       </div>`;
     }).join('') : '<p class="padmin-lede" style="padding:16px;">Sin paquetes cargados. El catálogo público quedará vacío hasta que agregues uno.</p>'}
@@ -203,9 +211,9 @@ export function renderConfigCuentasFb(): string {
     `<div class="padmin-card" style="padding:16px;margin-bottom:16px;max-width:760px;">
       ${errorHtml}
       <form data-action="submit-fb-account" class="padmin-grid2" style="gap:10px;">
-        <div class="padmin-field" style="margin:0;"><label>Nombre del medio</label><input id="fba-label" type="text" required value="${esc(editing ? editing.label : '')}"></div>
-        <div class="padmin-field" style="margin:0;"><label>Handle o URL de Facebook</label><input id="fba-handle" type="text" placeholder="NombreDeLaPagina o https://facebook.com/..." required value="${esc(editing ? editing.handle_or_url : '')}"></div>
-        <div class="padmin-field padmin-field-inline" style="margin:0;padding-top:18px;"><input id="fba-active" type="checkbox"${editing ? (editing.active ? ' checked' : '') : ' checked'}><label>Activa (se usa al escanear Facebook)</label></div>
+        <div class="padmin-field" style="margin:0;"><label for="fba-label">Nombre del medio</label><input id="fba-label" type="text" required value="${esc(editing ? editing.label : '')}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="fba-handle">Handle o URL de Facebook</label><input id="fba-handle" type="text" placeholder="NombreDeLaPagina o https://facebook.com/..." required value="${esc(editing ? editing.handle_or_url : '')}"></div>
+        <div class="padmin-field padmin-field-inline" style="margin:0;padding-top:18px;"><input id="fba-active" type="checkbox" style="width:24px;height:24px;"${editing ? (editing.active ? ' checked' : '') : ' checked'}><label for="fba-active">Activa (se usa al escanear Facebook)</label></div>
         <div style="grid-column:1 / -1;display:flex;gap:8px;"><button type="submit" class="padmin-btn padmin-btn-sm">${editing ? 'Guardar cambios' : 'Agregar cuenta'}</button><button type="button" class="padmin-btn-outline" data-action="close-fb-account-form">Cancelar</button></div>
       </form>
     </div>`
@@ -213,7 +221,7 @@ export function renderConfigCuentasFb(): string {
 
   return '<p class="padmin-lede">Cuentas de Facebook que usa "Escanear Facebook" en RADAR → Competencia cuando no se especifican otras. Solo las activas se scrapean.</p>' +
     formHtml + `<div class="padmin-card" style="max-width:900px;">
-    <div class="padmin-table-head padmin-cols-fb-accounts"><span>MEDIO</span><span>CUENTA</span><span>ESTADO</span><span>SALUD</span><span></span></div>
+    <div class="padmin-table-head padmin-cols-fb-accounts"><span>Medio</span><span>Cuenta</span><span>Estado</span><span>Salud</span><span></span></div>
     ${accounts.length ? accounts.map((a: FbAccount) => {
       return `<div class="padmin-table-row padmin-cols-fb-accounts">
         <span class="padmin-t-body">${esc(a.label)}</span>
@@ -222,7 +230,7 @@ export function renderConfigCuentasFb(): string {
         <span>${fbAccountHealthCell(a)}</span>
         <span style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="edit-fb-account" data-id="${a.id}">Editar</button>
-          <button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="delete-fb-account" data-id="${a.id}">Borrar</button>
+          <button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="delete-fb-account" data-id="${a.id}">Borrar</button>
         </span>
       </div>`;
     }).join('') : '<p class="padmin-lede" style="padding:16px;">Sin cuentas cargadas. "Escanear Facebook" fallará hasta que agregues al menos una.</p>'}
@@ -245,13 +253,13 @@ export function renderConfigMetricas(): string {
   if (!m) return state.dataError ? errorCard({ message: state.dataError }) : loadingCard();
   return `<div class="padmin-card" style="max-width:480px;padding:20px;">
     <form data-action="submit-site-metrics" class="padmin-grid2" style="gap:10px;">
-      <div class="padmin-field" style="margin:0;"><label>Alcance mensual</label><input id="sm-reach" type="text" value="${esc(m.monthly_reach_label)}" placeholder="42K"></div>
-      <div class="padmin-field" style="margin:0;"><label>Municipios cubiertos</label><input id="sm-municipios" type="number" min="0" value="${m.municipalities_count}"></div>
-      <div class="padmin-field" style="margin:0;"><label>Oyentes Tercer Tiempo</label><input id="sm-listeners" type="text" value="${esc(m.tercer_tiempo_listeners_label)}" placeholder="+1K"></div>
+      <div class="padmin-field" style="margin:0;"><label for="sm-reach">Alcance mensual</label><input id="sm-reach" type="text" value="${esc(m.monthly_reach_label)}" placeholder="42K"></div>
+      <div class="padmin-field" style="margin:0;"><label for="sm-municipios">Municipios cubiertos</label><input id="sm-municipios" type="number" min="0" value="${m.municipalities_count}"></div>
+      <div class="padmin-field" style="margin:0;"><label for="sm-listeners">Oyentes Tercer Tiempo</label><input id="sm-listeners" type="text" value="${esc(m.tercer_tiempo_listeners_label)}" placeholder="+1K"></div>
       <div></div>
-      <div class="padmin-field" style="margin:0;"><label>Edad 18-24 (%)</label><input id="sm-age-1" type="number" min="0" max="100" value="${m.audience_age_18_24_pct}"></div>
-      <div class="padmin-field" style="margin:0;"><label>Edad 25-44 (%)</label><input id="sm-age-2" type="number" min="0" max="100" value="${m.audience_age_25_44_pct}"></div>
-      <div class="padmin-field" style="margin:0;"><label>Edad 45+ (%)</label><input id="sm-age-3" type="number" min="0" max="100" value="${m.audience_age_45_plus_pct}"></div>
+      <div class="padmin-field" style="margin:0;"><label for="sm-age-1">Edad 18-24 (%)</label><input id="sm-age-1" type="number" min="0" max="100" value="${m.audience_age_18_24_pct}"></div>
+      <div class="padmin-field" style="margin:0;"><label for="sm-age-2">Edad 25-44 (%)</label><input id="sm-age-2" type="number" min="0" max="100" value="${m.audience_age_25_44_pct}"></div>
+      <div class="padmin-field" style="margin:0;"><label for="sm-age-3">Edad 45+ (%)</label><input id="sm-age-3" type="number" min="0" max="100" value="${m.audience_age_45_plus_pct}"></div>
       <div></div>
       ${state.errorMsg ? `<p style="grid-column:1 / -1;font-size:12px;color:var(--danger);margin:0;">${esc(state.errorMsg)}</p>` : ''}
       <div style="grid-column:1 / -1;"><button type="submit" class="padmin-btn padmin-btn-sm">Guardar</button></div>
@@ -278,7 +286,7 @@ function renderTwoFactorCard(enabled: boolean): string {
       <p style="font-size:11px;color:var(--mute-2);margin:0 0 14px;word-break:break-all;">O ingresa manualmente: <code>${esc(state.twoFaSetup.secret)}</code></p>
       ${errorHtml}
       <form data-action="submit-2fa-enable" class="padmin-grid2" style="gap:10px;">
-        <div class="padmin-field" style="margin:0;"><label>Código de 6 dígitos</label><input id="tfa-enable-code" type="text" inputmode="numeric" maxlength="64" required autofocus></div>
+        <div class="padmin-field" style="margin:0;"><label for="tfa-enable-code">Código de 6 dígitos</label><input id="tfa-enable-code" type="text" inputmode="numeric" maxlength="64" required autofocus></div>
         <div style="grid-column:1 / -1;display:flex;gap:8px;"><button type="submit" class="padmin-btn padmin-btn-sm" ${state.twoFaBusy ? 'disabled' : ''}>Confirmar</button><button type="button" class="padmin-btn-outline" data-action="cancel-2fa-setup">Cancelar</button></div>
       </form>
     </div>`;
@@ -288,7 +296,7 @@ function renderTwoFactorCard(enabled: boolean): string {
        ${state.user!.role === 'director' ? '<p class="padmin-t-hint">Es obligatoria para cuentas Director y no puede desactivarse.</p>' : `
        ${errorHtml}
        <form data-action="submit-2fa-disable" class="padmin-grid2" style="gap:10px;">
-         <div class="padmin-field" style="margin:0;"><label>Código actual (o uno de respaldo), para desactivar</label><input id="tfa-disable-code" type="text" inputmode="numeric" maxlength="64" required></div>
+         <div class="padmin-field" style="margin:0;"><label for="tfa-disable-code">Código actual (o uno de respaldo), para desactivar</label><input id="tfa-disable-code" type="text" inputmode="numeric" maxlength="64" required></div>
          <div style="grid-column:1 / -1;"><button type="submit" class="padmin-btn-outline padmin-btn-sm" ${state.twoFaBusy ? 'disabled' : ''}>Desactivar 2FA</button></div>
        </form>`}`
     : `<p class="padmin-t-hint">No activada — agrega una capa extra de seguridad a tu cuenta.</p>
@@ -306,7 +314,9 @@ function daysUntil(iso: string): number {
 
 function renderTrustedDevicesCard(): string {
   const devices = state.data.trustedDevices;
-  if (devices == null) return '';
+  if (devices == null) {
+    return state.loadErrors.devices ? `<div style="max-width:480px;margin-bottom:16px;">${errorCard({ message: state.loadErrors.devices })}</div>` : '';
+  }
   const empty = `<p class="padmin-t-hint">Ningún dispositivo recordado todavía. Al verificar el código 2FA puedes marcar "Confiar en este dispositivo" para no repetirlo por 30 días.</p>`;
   return `<div class="padmin-card" style="max-width:480px;padding:20px;margin-bottom:16px;">
     <p class="padmin-section-title" style="margin-bottom:6px;">Dispositivos confiables</p>
@@ -314,7 +324,7 @@ function renderTrustedDevicesCard(): string {
     ${devices.length ? devices.map((d: TrustedDevice) => `<div class="padmin-row" style="padding:8px 0;">
       <div><p class="padmin-row-title" style="font-size:13px;">${esc(d.label)}${d.current ? ' <span style="color:var(--brand);font-weight:600;">(este dispositivo)</span>' : ''}</p>
       <p class="padmin-row-meta">Último uso ${esc(relativeTime(d.last_used_at))} &middot; vence en ${daysUntil(d.expires_at)}d</p></div>
-      <button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="revoke-trusted-device" data-id="${d.id}">Revocar</button>
+      <button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="revoke-trusted-device" data-id="${d.id}">Revocar</button>
     </div>`).join('') : empty}
     ${devices.length > 1 ? '<button type="button" class="padmin-btn-outline padmin-btn-sm" style="margin-top:10px;" data-action="revoke-all-trusted-devices">Revocar todos</button>' : ''}
   </div>`;
@@ -330,7 +340,7 @@ export function renderConfigPerfil(): string {
     <p class="padmin-t-hint">Instrucción general que la IA aplica antes de redactar cualquier propuesta o borrador — precarga el campo por-nota en RADAR y el Editor cuando esa nota no trae una directriz propia. Vacío = voz estándar de CREA.</p>
     <form data-action="submit-editorial-settings">
       <div class="padmin-field" style="margin:0 0 12px;">
-        <textarea id="es-directive" style="min-height:110px;" placeholder="Ej: priorizar impacto económico sobre político. Incluir siempre versión ciudadana, no solo oficial.">${esc(settings!.default_directive || '')}</textarea>
+        <textarea id="es-directive" aria-label="Directriz editorial" style="min-height:110px;" placeholder="Ej: priorizar impacto económico sobre político. Incluir siempre versión ciudadana, no solo oficial.">${esc(settings!.default_directive || '')}</textarea>
       </div>
       <button type="submit" class="padmin-btn padmin-btn-sm">Guardar</button>
     </form>
@@ -340,13 +350,13 @@ export function renderConfigPerfil(): string {
     ${state.requiresTwoFaSetup ? '<p class="padmin-lede" style="color:var(--danger);">Activa la verificación en dos pasos para desbloquear el panel Director.</p>' : ''}
     <p class="padmin-section-title" style="margin-bottom:10px;">Mi cuenta</p>
     <form data-action="submit-my-profile" class="padmin-grid2" style="gap:10px;">
-      <div class="padmin-field" style="margin:0;"><label>Nombre</label><input id="me-name" type="text" required value="${esc(me.name)}"></div>
-      <div class="padmin-field" style="margin:0;"><label>Correo</label><input id="me-email" type="email" required value="${esc(me.email)}"></div>
-      <div class="padmin-field" style="margin:0;"><label>Rol</label><input type="text" value="${esc(roleLabels[me.role] || me.role)}" disabled></div>
-      <div class="padmin-field" style="margin:0;"><label>Nueva contraseña (opcional)</label><input id="me-password" type="password" placeholder="Dejar vacío para no cambiar"></div>
-      <div class="padmin-field" style="margin:0;"><label>Confirmar nueva contraseña</label><input id="me-password-confirm" type="password" placeholder="Repite la nueva contraseña"></div>
-      <div class="padmin-field" style="margin:0;"><label>Contraseña actual (si cambias correo o contraseña)</label><input id="me-current-password" type="password" autocomplete="current-password"></div>
-      ${me.two_factor_enabled ? '<div class="padmin-field" style="margin:0;"><label>Código 2FA para cambios sensibles</label><input id="me-2fa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="64"></div>' : ''}
+      <div class="padmin-field" style="margin:0;"><label for="me-name">Nombre</label><input id="me-name" type="text" required value="${esc(me.name)}"></div>
+      <div class="padmin-field" style="margin:0;"><label for="me-email">Correo</label><input id="me-email" type="email" required value="${esc(me.email)}"></div>
+      <div class="padmin-field" style="margin:0;"><label for="me-role">Rol</label><input id="me-role" type="text" value="${esc(roleLabels[me.role] || me.role)}" disabled></div>
+      <div class="padmin-field" style="margin:0;"><label for="me-password">Nueva contraseña (opcional)</label><input id="me-password" type="password" placeholder="Dejar vacío para no cambiar"></div>
+      <div class="padmin-field" style="margin:0;"><label for="me-password-confirm">Confirmar nueva contraseña</label><input id="me-password-confirm" type="password" placeholder="Repite la nueva contraseña"></div>
+      <div class="padmin-field" style="margin:0;"><label for="me-current-password">Contraseña actual (si cambias correo o contraseña)</label><input id="me-current-password" type="password" autocomplete="current-password"></div>
+      ${me.two_factor_enabled ? '<div class="padmin-field" style="margin:0;"><label for="me-2fa-code">Código 2FA para cambios sensibles</label><input id="me-2fa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="64"></div>' : ''}
       ${state.errorMsg ? `<p style="grid-column:1 / -1;font-size:12px;color:var(--danger);margin:0;">${esc(state.errorMsg)}</p>` : ''}
       <div style="grid-column:1 / -1;"><button type="submit" class="padmin-btn padmin-btn-sm">Guardar cambios</button></div>
     </form>
@@ -358,10 +368,9 @@ export function renderConfigPerfil(): string {
 
 export function renderConfiguracion(): string {
   const isDirector = state.user!.role === 'director';
-  // Roles no-director solo tienen Integraciones y Perfil — el resto de tabs (usuarios,
-  // permisos, newsletter, servicios, cuentas-fb, métricas) son exclusivos de Director,
-  // así que un configTab heredado se recorta a uno de los dos disponibles.
-  const tab = state.requiresTwoFaSetup ? 'perfil' : (isDirector ? state.configTab : (state.configTab === 'perfil' ? 'perfil' : 'integraciones'));
+  // Un configTab heredado de otra sesión se recorta a las pestañas del rol.
+  const ids = configTabs(state.user!.role, state.requiresTwoFaSetup);
+  const tab = ids.includes(state.configTab) ? state.configTab : ids[0];
   const body = tab === 'permisos' ? renderConfigPermisos() : (tab === 'integraciones' ? renderConfigIntegraciones() : (tab === 'newsletter' ? renderConfigNewsletter() : (tab === 'servicios' ? renderConfigServicios() : (tab === 'metricas-sitio' ? renderConfigMetricas() : (tab === 'cuentas-fb' ? renderConfigCuentasFb() : (tab === 'perfil' ? renderConfigPerfil() : renderConfigUsuarios()))))));
   // aria-current y no role="tab": role="tab" obliga a tabpanel + aria-controls +
   // navegación con flechas, y a medias es peor que nada. Estos son botones que
@@ -370,12 +379,11 @@ export function renderConfiguracion(): string {
     const active = tab === id;
     return `<button type="button" class="padmin-tab${active ? ' active' : ''}"${active ? ' aria-current="true"' : ''} data-action="set-config-tab" data-tab="${id}">${label}</button>`;
   };
-  const tabs = state.requiresTwoFaSetup ? tabBtn('perfil', 'Activar 2FA') : isDirector
-    ? `${tabBtn('usuarios', 'Usuarios')}${tabBtn('permisos', 'Permisos')}${tabBtn('integraciones', 'Integraciones')}${tabBtn('newsletter', 'Newsletter')}${tabBtn('servicios', 'Servicios')}${tabBtn('cuentas-fb', 'Cuentas FB')}${tabBtn('metricas-sitio', 'Métricas del sitio')}${tabBtn('perfil', 'Perfil')}`
-    : `${tabBtn('integraciones', 'Integraciones')}${tabBtn('perfil', 'Perfil')}`;
+  const labels: Record<string, string> = { usuarios: 'Usuarios', permisos: 'Permisos', integraciones: 'Integraciones', newsletter: 'Newsletter', servicios: 'Servicios', 'cuentas-fb': 'Cuentas FB', 'metricas-sitio': 'Métricas del sitio', perfil: state.requiresTwoFaSetup ? 'Activar 2FA' : 'Perfil' };
+  const tabs = ids.map((id) => tabBtn(id, labels[id])).join('');
   return `<div>
     <h1 class="padmin-h1">Configuración</h1>
-    <p class="padmin-lede">${isDirector ? 'Usuarios, permisos e integraciones del panel. Solo visible para Director.' : 'Instalación de la app, notificaciones y tu cuenta.'}</p>
+    <p class="padmin-lede">${isDirector ? 'Usuarios, permisos e integraciones del panel. Solo visible para Director.' : `${ids.includes('newsletter') ? 'Agenda del boletín, instalación' : 'Instalación'} de la app, notificaciones y tu cuenta.`}</p>
     <div class="padmin-tabs" role="group" aria-label="Secciones de configuración">${tabs}</div>
     ${body}
   </div>`;

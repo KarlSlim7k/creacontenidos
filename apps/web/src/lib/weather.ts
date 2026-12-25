@@ -14,7 +14,7 @@ const WEATHER_CODES: Record<number, string> = {
 
 export function todayLabel(): string {
   const fecha = new Date().toLocaleDateString('es-MX', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Mexico_City',
   });
   return 'PEROTE, VER. · ' + fecha.toUpperCase();
 }

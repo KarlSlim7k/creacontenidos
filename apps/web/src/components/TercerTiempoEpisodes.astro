@@ -1,29 +1,22 @@
 ---
 import EmptyState from './EmptyState.astro';
-import SocialEmbed from './SocialEmbed.astro';
-import { creaApi, type SocialPost } from '../lib/api';
-import { timeAgo, videoRatio } from '../lib/format';
+import VideoCard from './VideoCard.astro';
+import { creaApiSafe, type SocialPost } from '../lib/api';
 
-let posts: SocialPost[] = [];
-try {
-  posts = await creaApi<SocialPost[]>('/api/public/social?tercer_tiempo=1&limit=3');
-} catch {
-  posts = [];
-}
-
+const posts = await creaApiSafe<SocialPost[]>('/api/public/social?tercer_tiempo=1&limit=3', []);
 ---
 {posts.length === 0 ? (
   <EmptyState
     title="Aún no hay programas cargados"
     body="Síguenos en Facebook para ver las transmisiones en vivo."
-    gridColumn={false}
   />
 ) : (
-  posts.map((p) => (
-    <article>
-      <SocialEmbed id={p.id} network={p.network} ratio={videoRatio(p)} />
-      <p class="card-title" style="font-size:13px;margin-bottom:5px;"><a href={p.external_url} target="_blank" rel="noopener noreferrer">{p.title || 'Tercer Tiempo'}</a></p>
-      <div style="font-size:11px;color:var(--text-mute);">{timeAgo(p.created_at)}</div>
-    </article>
-  ))
+  <div class="tt-episodes">
+    {posts.map((p) => <VideoCard post={p} compact />)}
+  </div>
 )}
+
+<style>
+  /* Rejilla propia: las columnas de la página que lo contiene dejan el video demasiado chico. */
+  .tt-episodes { grid-column: 1 / -1; display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(220px, calc((100% - 36px) / 3))), 1fr)); }
+</style>

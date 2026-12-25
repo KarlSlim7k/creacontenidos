@@ -1,14 +1,18 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const sharp = require('sharp');
 const pool = require('../../db/pool');
 const { requireAuth, requireRole } = require('../../middleware/auth');
-const { rateLimitKey } = require('../../lib/client-ip');
+const { rateLimitKey, isInternalRequest } = require('../../lib/client-ip');
 
 const router = express.Router();
 
 // Este router se monta en /api (server.js), fuera del rate limiter de /api/public.
 // Limitar las rutas públicas aquí: cada /embed anónimo puede disparar un refetch.
-const socialPublicLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, keyGenerator: rateLimitKey });
+const limiterOptions = { windowMs: 15 * 60 * 1000, standardHeaders: true, legacyHeaders: false, keyGenerator: rateLimitKey, skip: isInternalRequest };
+const socialPublicLimiter = rateLimit({ ...limiterOptions, limit: 300 });
+// Contador aparte y más holgado: cada página de producciones pide ~24 miniaturas.
+const thumbLimiter = rateLimit({ ...limiterOptions, limit: 1200 });
 
 // Refrescar metadata de oEmbed solo si está vieja: evita un UPDATE por cada visita
 // anónima a producciones/portada/tercer-tiempo (3 páginas × N posts × cada visitante).
@@ -93,7 +97,7 @@ function extractYouTubeId(url) {
 const cache = new Map();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
-async function fetchOembed(network, url) {
+async function fetchOembed(network, url, { force = false } = {}) {
   if (network === 'drive') return fetchDriveMeta(url);
   const builder = OEMBED_ENDPOINTS[network];
   if (!builder) throw Object.assign(new Error('Red no soportada'), { status: 400 });
@@ -118,7 +122,7 @@ async function fetchOembed(network, url) {
   const key = network + '|' + targetUrl;
   const now = Date.now();
   const hit = cache.get(key);
-  if (hit && now - hit.at < CACHE_TTL_MS) return hit.value;
+  if (!force && hit && now - hit.at < CACHE_TTL_MS) return hit.value;
 
   const endpoint = isMeta ? builder(targetUrl, metaToken) : builder(targetUrl);
   const ctrl = new AbortController();
@@ -135,7 +139,14 @@ async function fetchOembed(network, url) {
 
   if (!res.ok) {
     if (network === 'youtube' && ytId) {
-      return { title: null, author_name: null, thumbnail_url: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` };
+      const fallback = { title: null, author_name: null, thumbnail_url: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` };
+      // 401/403: el dueño deshabilitó la inserción. Es una respuesta (se cachea), no un
+      // fallo de red ni un 5xx, que nunca cuentan como bloqueo.
+      if (res.status === 401 || res.status === 403) {
+        fallback.blocked = true;
+        cache.set(key, { at: now, value: fallback });
+      }
+      return fallback;
     }
     const body = await res.text().catch(() => '');
     throw Object.assign(new Error(`oEmbed respondió ${res.status}`), { status: 502, detail: body.slice(0, 200) });
@@ -144,7 +155,7 @@ async function fetchOembed(network, url) {
   const data = await res.json();
   const thumb = data.thumbnail_url || (network === 'youtube' && ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null);
   const value = {
-    title: data.title || data.author_name || null,
+    title: data.title || null, // sin el nombre de la cuenta: titulaba igual todos sus videos
     author_name: data.author_name || null,
     thumbnail_url: thumb,
   };
@@ -161,23 +172,24 @@ function escAttr(str) {
   }[c]));
 }
 
+const PROVIDER_NAMES = { tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', drive: 'Google Drive' };
+
 function buildEmbedHtml(network, externalUrl, title) {
+  const safeTitle = escAttr(String(title || '').trim() || 'Video de ' + PROVIDER_NAMES[network]);
   if (network === 'tiktok') {
     const m = externalUrl.match(/\/video\/(\d+)/);
     if (!m) return null;
-    const safeTitle = escAttr(title);
     return '<iframe src="https://www.tiktok.com/embed/v2/' + m[1] + '" title="' + safeTitle + '" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;border:0;"></iframe>';
   }
   if (network === 'youtube') {
     const ytId = extractYouTubeId(externalUrl);
     if (!ytId) return null;
-    const safeTitle = escAttr(title);
-    return '<iframe src="https://www.youtube.com/embed/' + ytId + '?rel=0" title="' + safeTitle + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;border:0;"></iframe>';
+    return '<iframe src="https://www.youtube.com/embed/' + ytId + '?rel=0" title="' + safeTitle + '" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;border:0;"></iframe>';
   }
   if (network === 'drive') {
     const file = parseDriveUrl(externalUrl);
     if (!file) return null;
-    return '<iframe src="' + driveUrl(file, 'preview') + '" title="' + escAttr(title) + '" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;min-height:280px;border:0;"></iframe>';
+    return '<iframe src="' + driveUrl(file, 'preview') + '" title="' + safeTitle + '" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;min-height:280px;border:0;"></iframe>';
   }
   // Facebook: el Video Plugin y Post Plugin (facebook.com/plugins/...) son públicos y no
   // requieren App Token. Cubre videos, reels, emisiones en vivo de Tercer Tiempo y posts.
@@ -185,14 +197,15 @@ function buildEmbedHtml(network, externalUrl, title) {
     const isReelOrVideo = /\/(videos|reel|watch|share\/v|share\/r)\//i.test(externalUrl) || /fb\.watch/i.test(externalUrl);
     if (isReelOrVideo) {
       const src = 'https://www.facebook.com/plugins/video.php?href=' + encodeURIComponent(externalUrl) + '&show_text=false&width=560&t=0';
-      return '<iframe src="' + src + '" style="width:100%;height:100%;min-height:280px;border:0;" scrolling="no" frameborder="0" allowfullscreen loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>';
+      return '<iframe src="' + src + '" title="' + safeTitle + '" style="width:100%;height:100%;min-height:280px;border:0;" scrolling="no" frameborder="0" allowfullscreen loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>';
     }
     const src = 'https://www.facebook.com/plugins/post.php?href=' + encodeURIComponent(externalUrl) + '&show_text=true&width=500';
-    return '<iframe src="' + src + '" style="width:100%;height:100%;min-height:280px;border:0;" scrolling="no" frameborder="0" allowfullscreen loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>';
+    return '<iframe src="' + src + '" title="' + safeTitle + '" style="width:100%;height:100%;min-height:280px;border:0;" scrolling="no" frameborder="0" allowfullscreen loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>';
   }
   if (network === 'instagram') {
-    const cleanUrl = externalUrl.split('?')[0].replace(/\/+$/, '');
-    return '<iframe src="' + cleanUrl + '/embed" style="width:100%;height:100%;min-height:380px;border:0;" frameborder="0" scrolling="no" allowtransparency="true" loading="lazy"></iframe>';
+    // Host fijo (el de frame-src) y ruta codificada: una comilla en la URL no rompe el atributo.
+    const path = new URL(externalUrl).pathname.replace(/\/+$/, '');
+    return '<iframe src="https://www.instagram.com' + escAttr(path) + '/embed" title="' + safeTitle + '" style="width:100%;height:100%;min-height:380px;border:0;" frameborder="0" scrolling="no" allowtransparency="true" loading="lazy"></iframe>';
   }
   return null;
 }
@@ -232,7 +245,7 @@ const ORIENTATIONS = ['vertical', 'horizontal'];
 // social-youtube-cron.js (canal propio). El title que escribe el editor gana sobre el del
 // proveedor. Devuelve { error } o { duplicate: true } en vez de tirar, para que ambos
 // llamadores decidan qué hacer sin try/catch de códigos Postgres duplicado.
-async function insertSocialPost(inputUrl, { position = 0, published = true, createdBy = null, title = null, orientation = null, tercerTiempo = false } = {}) {
+async function insertSocialPost(inputUrl, { position = 0, published = true, createdBy = null, title = null, orientation = null, tercerTiempo = false, requireTitle = false } = {}) {
   const network = detectNetwork(inputUrl);
   if (!network) return { error: 'unrecognized_network' };
   // El mismo archivo de Drive llega con muchas formas de URL; una sola evita duplicados.
@@ -257,6 +270,7 @@ async function insertSocialPost(inputUrl, { position = 0, published = true, crea
   }
 
   const safeTitle = (title || oembed.title || '').slice(0, 300) || null;
+  if (requireTitle && !safeTitle) return { error: 'title_required' };
   const safeAuthor = (oembed.author_name || '').slice(0, 200) || null;
 
   const { rows } = await pool.query(
@@ -270,9 +284,89 @@ async function insertSocialPost(inputUrl, { position = 0, published = true, crea
   return rows.length ? { row: rows[0], oembedFailed } : { duplicate: true };
 }
 
+// --- miniaturas ---
+// El navegador del visitante no debe tocar Google ni las redes antes del clic
+// (/privacidad): la miniatura la descarga el servidor y la sirve desde casa.
+
+const THUMB_HOSTS = /(^|\.)(ytimg\.com|tiktokcdn(-us|-eu)?\.com|fbcdn\.net|cdninstagram\.com)$|^(img\.youtube\.com|drive\.google\.com|lh\d+\.(google|googleusercontent)\.com)$/;
+const THUMB_MAX_BYTES = 5 * 1024 * 1024;
+const THUMB_TTL_MS = 24 * 60 * 60 * 1000;
+const THUMB_FAIL_TTL_MS = 5 * 60 * 1000;
+const THUMB_CACHE_MAX = 200; // ~10 MB en webp de 640px
+const thumbCache = new Map(); // url -> { until, image: Promise<Buffer|null> }
+
+function isThumbUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && !u.port && !u.username && !u.password && THUMB_HOSTS.test(u.hostname);
+  } catch (_) { return false; }
+}
+
+async function downloadThumb(url) {
+  const signal = AbortSignal.timeout(8000); // total, redirecciones incluidas
+  for (let hop = 0; hop <= 3; hop += 1) {
+    if (!isThumbUrl(url)) throw new Error('Host de miniatura no permitido');
+    // redirect manual: cada salto pasa otra vez por la lista de hosts.
+    const res = await fetch(url, { redirect: 'manual', signal, headers: { 'User-Agent': 'CREA-Contenidos/1.0' } });
+    if (res.status >= 300 && res.status < 400) {
+      url = new URL(res.headers.get('location'), url).href;
+      continue;
+    }
+    if (!res.ok) throw new Error(`La miniatura respondió ${res.status}`);
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of res.body) {
+      size += chunk.length;
+      if (size > THUMB_MAX_BYTES) throw new Error('Miniatura demasiado grande');
+      chunks.push(chunk);
+    }
+    const image = sharp(Buffer.concat(chunks), { limitInputPixels: 25e6 });
+    const { format } = await image.metadata();
+    if (!['jpeg', 'png', 'webp', 'gif', 'heif'].includes(format)) throw new Error('La miniatura no es una imagen raster');
+    return image.resize({ width: 640, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+  }
+  throw new Error('Demasiadas redirecciones');
+}
+
+// Guarda la promesa, así las peticiones simultáneas comparten la descarga.
+// ponytail: en memoria y por instancia, como la caché de oEmbed.
+function cachedThumb(url) {
+  let hit = thumbCache.get(url);
+  if (!hit || hit.until < Date.now()) {
+    hit = { until: Date.now() + THUMB_TTL_MS };
+    const entry = hit;
+    entry.image = downloadThumb(url).catch(() => { entry.until = Date.now() + THUMB_FAIL_TTL_MS; return null; });
+    thumbCache.delete(url);
+    thumbCache.set(url, entry);
+    if (thumbCache.size > THUMB_CACHE_MAX) thumbCache.delete(thumbCache.keys().next().value);
+  }
+  return hit.image;
+}
+
+// --- metadata ---
+
+const isStale = (post) => !post.fetched_at || Date.now() - new Date(post.fetched_at).getTime() > OEMBED_TTL_MS;
+
+// El título solo se rellena si falta: puede ser del editor.
+function saveMeta(id, fresh) {
+  return pool.query(
+    `UPDATE social_posts SET title = COALESCE(title, $1), author_name = COALESCE($2, author_name),
+      thumbnail_url = COALESCE($3, thumbnail_url), fetched_at = now(), updated_at = now() WHERE id = $4`,
+    [fresh.title, fresh.author_name, fresh.thumbnail_url, id]
+  );
+}
+
+// En segundo plano: si oEmbed falla, la metadata existente se conserva.
+function refreshMeta(id, post) {
+  fetchOembed(post.network, post.external_url).then((fresh) => saveMeta(id, fresh)).catch(() => {});
+}
+
+// Una URL (perfil de Facebook, etc.) no es un nombre de autor.
+const publicAuthor = (name) => (/^\s*(https?:\/\/|www\.)|\.(com|watch)\//i.test(name || '') ? null : name);
+
 // --- público ---
 
-// GET /api/public/social?network=tiktok&tercer_tiempo=1&limit=12
+// GET /api/public/social?network=tiktok&tercer_tiempo=1&limit=12&offset=0
 // Solo posts publicados, ordenados por position asc y luego recientes.
 // NO devuelve embed_html para no inflar el payload: el frontend hace
 // GET /api/public/social/:id/embed cuando renderiza el iframe.
@@ -280,19 +374,25 @@ router.get('/public/social', socialPublicLimiter, async (req, res, next) => {
   try {
     const network = req.query.network;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 50);
+    const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1e6);
     const params = [];
     let where = "is_published = true";
     if (network) { params.push(network); where += ` AND network = $${params.length}`; }
     if (req.query.tercer_tiempo === '1') where += ' AND is_tercer_tiempo';
-    params.push(limit);
+    params.push(limit, offset);
     const { rows } = await pool.query(
       `SELECT ${POST_FIELDS} FROM social_posts
        WHERE ${where}
-       ORDER BY position ASC, created_at DESC
-       LIMIT $${params.length}`,
+       ORDER BY position ASC, created_at DESC, id DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
-    res.json(rows);
+    // Si oEmbed falló al dar de alta, el video quedaba sin título hasta que alguien
+    // pulsara "Cargar video": se reintenta al listar (máximo cada 6h por video).
+    for (const row of rows) {
+      if (row.network === 'youtube' && !row.title && isStale(row)) refreshMeta(row.id, row);
+    }
+    res.json(rows.map((row) => ({ ...row, author_name: publicAuthor(row.author_name) })));
   } catch (err) { next(err); }
 });
 
@@ -314,43 +414,26 @@ function embedHandler({ drafts }) { return async (req, res, next) => {
     const post = rows[0];
     if (!post) return res.status(404).json({ error: 'Post no encontrado' });
 
-    // Refrescar metadata de oEmbed solo si está vieja (>6h): sin esto, cada visita
-    // anónima escribía la BD. El título solo se rellena si falta: puede ser del editor.
-    const stale = !post.fetched_at || (Date.now() - new Date(post.fetched_at).getTime() > OEMBED_TTL_MS);
-
-    // YouTube (a diferencia de TikTok/Facebook) responde 401 en su oEmbed cuando el
-    // dueño del video deshabilitó el embed en otros sitios — ahí sí hay que creerle:
-    // el iframe cargaría pero YouTube muestra "Error 153" adentro. Por eso este caso
-    // se resuelve SÍNCRONO (no en background) antes de decidir si mandamos iframe o
-    // fallback; se cachea 6h vía fetchOembed así que no pega dos veces seguidas.
+    // Refrescar metadata solo si está vieja (>6h): sin esto, cada visita anónima
+    // escribía la BD. YouTube se consulta siempre (caché de 6h en memoria) porque la
+    // BD no guarda si la inserción está bloqueada, y se espera antes de responder.
     let embeddingBlocked = false;
-    if (stale && post.network === 'youtube') {
-      try {
-        const fresh = await fetchOembed('youtube', post.external_url);
-        await pool.query(
-          `UPDATE social_posts SET title = COALESCE(title, $1), author_name = COALESCE($2, author_name),
-            thumbnail_url = COALESCE($3, thumbnail_url), fetched_at = now(), updated_at = now() WHERE id = $4`,
-          [fresh.title, fresh.author_name, fresh.thumbnail_url, req.params.id]
-        );
+    if (post.network === 'youtube') {
+      const fresh = await fetchOembed('youtube', post.external_url).catch(() => null);
+      if (fresh) {
+        embeddingBlocked = fresh.blocked === true;
+        if (isStale(post)) await saveMeta(req.params.id, fresh).catch(() => {});
         post.title = post.title || fresh.title;
+        post.author_name = fresh.author_name || post.author_name;
         post.thumbnail_url = fresh.thumbnail_url || post.thumbnail_url;
-      } catch (err) {
-        embeddingBlocked = true;
       }
-    } else if (stale) {
-      fetchOembed(post.network, post.external_url)
-        .then(async (fresh) => {
-          await pool.query(
-            `UPDATE social_posts SET title = COALESCE(title, $1), author_name = COALESCE($2, author_name),
-              thumbnail_url = COALESCE($3, thumbnail_url), fetched_at = now(), updated_at = now() WHERE id = $4`,
-            [fresh.title, fresh.author_name, fresh.thumbnail_url, req.params.id]
-          );
-        })
-        .catch(() => { /* oEmbed falló; la metadata existente se conserva */ });
+    } else if (isStale(post)) {
+      refreshMeta(req.params.id, post);
     }
+    post.author_name = publicAuthor(post.author_name);
 
     // El iframe nativo siempre se puede construir mientras la URL sea válida, salvo
-    // que ya sepamos (arriba) que YouTube lo va a rechazar.
+    // que YouTube tenga la inserción bloqueada (mostraría "Error 153" adentro).
     const iframe = embeddingBlocked ? null : buildEmbedHtml(post.network, post.external_url, post.title);
 
     if (iframe) {
@@ -367,6 +450,20 @@ function embedHandler({ drafts }) { return async (req, res, next) => {
     });
   } catch (err) { next(err); }
 }; }
+
+// GET /api/public/social/:id/thumb — miniatura en webp servida desde nuestro dominio.
+router.get('/public/social/:id/thumb', thumbLimiter, async (req, res, next) => {
+  try {
+    let image = null;
+    if (/^\d{1,9}$/.test(req.params.id)) {
+      const { rows } = await pool.query('SELECT thumbnail_url FROM social_posts WHERE id = $1 AND is_published = true', [req.params.id]);
+      if (rows[0] && rows[0].thumbnail_url) image = await cachedThumb(rows[0].thumbnail_url);
+    }
+    if (!image) return res.status(404).json({ error: 'Miniatura no disponible' });
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.type('image/webp').send(image);
+  } catch (err) { next(err); }
+});
 
 // --- admin ---
 
@@ -389,6 +486,7 @@ router.get('/admin/social', requireAuth, requireRole('director', 'produccion'), 
 // Si oEmbed falla (red caída), el post se guarda igual: el iframe no depende de oEmbed.
 // Excepción: un archivo de Drive sin compartir se rechaza, nadie podría verlo.
 const POST_BODY_MAX = 600;
+const TITLE_REQUIRED = 'Este enlace no trae título. Escríbelo para poder publicar el video.';
 
 // Campos que el editor llena a mano; compartido por POST y PATCH.
 function validateManualFields(body) {
@@ -419,7 +517,9 @@ router.post('/admin/social', requireAuth, requireRole('director', 'produccion'),
       title: (req.body.title || '').trim() || null,
       orientation: req.body.orientation || null,
       tercerTiempo: req.body.is_tercer_tiempo === true,
+      requireTitle: published,
     });
+    if (result.error === 'title_required') return res.status(400).json({ error: TITLE_REQUIRED, fields: { title: TITLE_REQUIRED } });
     if (result.error === 'unrecognized_network') {
       const msg = DRIVE_RE.test(external_url)
         ? 'Ese enlace de Drive no es de un archivo. Abre el video en Drive y copia su enlace, no el de la carpeta.'
@@ -448,8 +548,17 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
     if (invalid) return res.status(400).json({ error: 'Datos inválidos', fields: invalid });
     const sets = [];
     const params = [];
-    if (typeof req.body.title === 'string') {
-      params.push(req.body.title.trim() || null); sets.push(`title = $${params.length}`);
+    let title = typeof req.body.title === 'string' ? req.body.title.trim() : current[0].title;
+    // Publicar o vaciar el título exige que haya uno: el escrito o el del enlace. Mover o
+    // marcar un video publicado antes de esta regla sigue funcionando sin título.
+    const published = typeof req.body.is_published === 'boolean' ? req.body.is_published : current[0].is_published;
+    if (!title && published && (typeof req.body.title === 'string' || req.body.is_published === true)) {
+      const fresh = await fetchOembed(current[0].network, current[0].external_url).catch(() => ({}));
+      title = (fresh.title || '').slice(0, 300);
+      if (!title) return res.status(400).json({ error: TITLE_REQUIRED, fields: { title: TITLE_REQUIRED } });
+    }
+    if ((title || null) !== current[0].title || typeof req.body.title === 'string') {
+      params.push(title || null); sets.push(`title = $${params.length}`);
     }
     if (req.body.orientation !== undefined) {
       params.push(req.body.orientation); sets.push(`orientation = $${params.length}`);
@@ -467,9 +576,9 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
       try {
         // fetchOembed() no devuelve embed_html (el iframe se construye on-demand en
         // GET /public/social/:id/embed); escribirlo aquí anulaba la columna en cada refetch.
-        const fresh = await fetchOembed(current[0].network, current[0].external_url);
+        const fresh = await fetchOembed(current[0].network, current[0].external_url, { force: true });
         // Solo si falta: para recuperar el título original, el editor lo deja vacío.
-        if (fresh.title && !current[0].title && typeof req.body.title !== 'string') { params.push(fresh.title.slice(0, 300)); sets.push(`title = $${params.length}`); }
+        if (fresh.title && !title && typeof req.body.title !== 'string') { params.push(fresh.title.slice(0, 300)); sets.push(`title = $${params.length}`); }
         if (fresh.author_name) { params.push(fresh.author_name.slice(0, 200)); sets.push(`author_name = $${params.length}`); }
         if (fresh.thumbnail_url) { params.push(fresh.thumbnail_url); sets.push(`thumbnail_url = $${params.length}`); }
         sets.push('fetched_at = now()');

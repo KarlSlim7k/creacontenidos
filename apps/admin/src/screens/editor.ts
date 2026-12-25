@@ -4,6 +4,7 @@ import { state, type Proposal, type EditorDraft } from '../store';
 interface NotaPreviewInput {
   body?: string | null;
   cover_image_url?: string | null;
+  cover_caption?: string | null;
   author_name?: string | null;
   is_sponsored?: boolean;
   sponsor_name?: string | null;
@@ -11,7 +12,7 @@ interface NotaPreviewInput {
   title?: string | null;
   dek?: string | null;
 }
-import { esc, badge, loadingCard, errorCard, initialsOf, safeHttpUrl, relativeTime } from '../util';
+import { esc, badge, loadingCard, errorCard, initialsOf, safeHttpUrl, relativeTime, STATUS_LABEL, capitalize } from '../util';
 import type { ContentRender, RenderChannel, ProposalVersion } from '../store';
 
 function pickerRow(p: Proposal, editable: boolean): string {
@@ -20,12 +21,12 @@ function pickerRow(p: Proposal, editable: boolean): string {
   const thumb = thumbUrl
     ? `<img src="${esc(thumbUrl)}" alt="" class="padmin-picker-thumb" data-image-error="invisible">`
     : '<div class="padmin-picker-thumb padmin-picker-thumb-empty">Sin<br>imagen</div>';
-  const meta = [p.section || '', fecha, p.author_name || ''].filter(Boolean).join(' · ');
+  const meta = [capitalize(p.section || ''), fecha, p.author_name || ''].filter(Boolean).join(' · ');
   // El disparador por teclado es el título (botón real), no la fila: la fila lleva
   // botones dentro y un role="button" en el contenedor los volvería presentacionales.
   const title = editable
-    ? `<button type="button" class="padmin-row-title padmin-row-title-btn" data-action="open-editor" data-id="${p.id}">${esc(p.title)}</button>`
-    : `<p class="padmin-row-title">${esc(p.title)}</p>`;
+    ? `<button type="button" class="padmin-row-title padmin-row-title-btn padmin-titular" data-action="open-editor" data-id="${p.id}">${esc(p.title)}</button>`
+    : `<p class="padmin-row-title padmin-titular">${esc(p.title)}</p>`;
   return `<div class="padmin-row${editable ? ` clickable" data-action="open-editor" data-id="${p.id}"` : '"'} style="gap:12px;">
     ${thumb}
     <div style="flex:1 1 200px;min-width:0;">
@@ -47,7 +48,7 @@ function renderPickerPreview(): string {
     <div class="padmin-overlay-bg" data-action="close-picker-preview"></div>
     <div class="padmin-modal" role="dialog" aria-modal="true" aria-label="Vista previa de la nota" style="width:720px;padding:18px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <p style="font-size:11px;font-weight:600;color:var(--text-mute);letter-spacing:0.06em;margin:0;">VISTA PREVIA — ${esc(p.title || '')}</p>
+        <p style="font-size:11px;font-weight:600;color:var(--text-mute);margin:0;">Vista previa — ${esc(p.title || '')}</p>
         <button type="button" class="padmin-drawer-close" data-action="close-picker-preview">Cerrar &times;</button>
       </div>
       <iframe srcdoc="${esc(buildNotaPreviewDoc(p))}" class="padmin-preview-frame" sandbox=""></iframe>
@@ -66,7 +67,7 @@ function renderEditorPicker(): string {
     <div class="padmin-card">${mine.length ? mine.map((p: Proposal) => pickerRow(p, true)).join('') :
       '<div class="padmin-row"><p class="padmin-row-meta">No hay piezas en borrador. Aprueba una propuesta desde "Propuestas IA".</p></div>'}</div>
     ${inReview.length ?
-      `<p style="font-size:11px;font-weight:600;color:var(--text-mute);letter-spacing:0.06em;margin:22px 0 10px;">EN REVISIÓN (solo lectura — se editan devolviéndolas desde Aprobación)</p>
+      `<p style="font-size:11px;font-weight:600;color:var(--text-mute);margin:22px 0 10px;">En revisión (solo lectura — se editan devolviéndolas desde Aprobación)</p>
       <div class="padmin-card">${inReview.map((p: Proposal) => pickerRow(p, false)).join('')}</div>`
     : ''}
     ${renderPickerPreview()}
@@ -92,7 +93,7 @@ export function renderEditor(): string {
   const skipImageDefault = sens === 'rojo';
   const sensBadge = isSensitive
     ? `<div class="padmin-field" style="background:${sens === 'rojo' ? '#F4D9D9' : '#F6ECC9'};border-radius:6px;padding:8px 10px;margin-bottom:12px;">
-        <strong style="font-size:11px;color:${sens === 'rojo' ? '#8A2E2E' : '#8A6B0F'};">⚠ SENSIBILIDAD: ${sens.toUpperCase()}</strong>
+        <strong style="font-size:11px;color:${sens === 'rojo' ? '#8A2E2E' : '#8A6B0F'};">⚠ ${esc(STATUS_LABEL['sens_' + sens].replace(' ', ': '))}</strong>
         <p style="font-size:11px;color:var(--text-2);margin:4px 0 0;">Tema sensible — evita fotos explícitas de lugares/personas reales; usa ilustración editorial.</p>
       </div>`
     : '';
@@ -105,43 +106,44 @@ export function renderEditor(): string {
     <div class="padmin-editor-card padmin-editor-main">
       ${sensBadge}
       <div class="padmin-field" style="margin-bottom:16px;">
-        <label class="padmin-t-small">Directriz editorial (opcional)</label>
-        <textarea id="editor-directive" placeholder="Ej: enfocar en impacto económico, no político. Incluir versión ciudadana, no solo oficial." style="min-height:60px;font-size:13px;">${esc(d.editorial_directive)}</textarea>
+        <label for="editor-directive" class="padmin-t-small">Directriz editorial (opcional)</label>
+        <textarea id="editor-directive" placeholder="Ej: enfocar en impacto económico, no político. Incluir versión ciudadana, no solo oficial." style="min-height:60px;">${esc(d.editorial_directive)}</textarea>
         <p style="font-size:11px;color:var(--text-mute);margin:4px 0 0;">Se aplica antes de generar título/cuerpo con IA. Vacío = voz estándar de CREA.</p>
       </div>
-      <label style="font-size:11px;color:var(--text-mute);display:block;margin-bottom:8px;">Título</label>
-      <input id="editor-title" class="padmin-title-input" value="${esc(d.title)}" style="width:100%;box-sizing:border-box;">
+      <label for="editor-title" style="font-size:11px;color:var(--text-mute);display:block;margin-bottom:8px;">Título</label>
+      <textarea id="editor-title" class="padmin-title-input" rows="3" style="width:100%;box-sizing:border-box;">${esc(d.title)}</textarea>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;margin-top:12px;">
-        <label class="padmin-t-small">Cuerpo</label>
-        <button type="button" class="padmin-btn padmin-btn-sm" data-action="generate-draft" ${state.generatingDraft ? 'disabled' : ''}>${state.generatingDraft ? 'Generando…' : 'Generar borrador con IA'}</button>
+        <label for="editor-body" class="padmin-t-small">Cuerpo</label>
+        <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="generate-draft" ${state.generatingDraft ? 'disabled' : ''}>${state.generatingDraft ? 'Generando…' : 'Generar borrador con IA'}</button>
       </div>
       <textarea id="editor-body" class="padmin-body-textarea">${esc(d.body)}</textarea>
     </div>
     <aside class="padmin-editor-card padmin-editor-meta">
       <p class="padmin-editor-meta-title">Metadatos de la nota</p>
-      <div class="padmin-field"><label>Sección editorial</label><select id="editor-section">${['Local', 'Cultura', 'Economía', 'Entretenimiento', 'Deportes', 'Opinión'].map((s) => `<option${d.section === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
-      <div class="padmin-field"><label>Dek / bajada</label><input id="editor-dek" type="text" value="${esc(d.dek)}"></div>
-      <div class="padmin-field"><label>Slug</label>
+      <div class="padmin-field"><label for="editor-section">Sección editorial</label><select id="editor-section">${['Local', 'Cultura', 'Economía', 'Entretenimiento', 'Deportes', 'Opinión'].map((s) => `<option${d.section === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="padmin-field"><label for="editor-dek">Bajada</label><input id="editor-dek" type="text" value="${esc(d.dek)}"></div>
+      <div class="padmin-field"><label for="editor-slug">Dirección web (slug)</label>
         <div style="display:flex;gap:6px;">
           <input id="editor-slug" type="text" value="${esc(d.slug)}" placeholder="vacío = se genera automático del título al guardar" style="flex:1;">
           <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="suggest-slug" ${state.suggestingSlug ? 'disabled' : ''}>${state.suggestingSlug ? '…' : 'Generar slug recomendado'}</button>
         </div>
       </div>
-      <div class="padmin-field"><label>Autor / firma</label><input id="editor-author" type="text" value="${esc(d.author_name)}"></div>
-      <div class="padmin-field"><label>Imagen de portada (URL)</label><input id="editor-cover" type="text" value="${esc(d.cover_image_url)}" placeholder="https://..."></div>
+      <div class="padmin-field"><label for="editor-author">Autor / firma</label><input id="editor-author" type="text" value="${esc(d.author_name)}"></div>
+      <div class="padmin-field"><label for="editor-cover">Imagen de portada (URL)</label><input id="editor-cover" type="text" value="${esc(d.cover_image_url)}" placeholder="https://..."></div>
       ${safeHttpUrl(d.cover_image_url) ? `<img id="editor-cover-thumb" src="${esc(safeHttpUrl(d.cover_image_url))}" alt="" style="display:block;width:100%;max-height:200px;object-fit:cover;border-radius:6px;margin:-8px 0 14px;" data-image-error="hide">` : `<img id="editor-cover-thumb" style="display:none;width:100%;max-height:200px;object-fit:cover;border-radius:6px;margin:-8px 0 14px;" data-image-error="hide">`}
+      <div class="padmin-field"><label for="editor-cover-caption">Pie y crédito de la foto</label><input id="editor-cover-caption" type="text" maxlength="300" value="${esc(d.cover_caption)}" placeholder="Qué se ve. Foto: nombre"></div>
       ${isSensitive ? `<div class="padmin-field-inline padmin-field"><input id="editor-skip-image" type="checkbox" ${skipImageDefault ? 'checked' : ''}><label for="editor-skip-image" class="padmin-t-body">No generar imagen (nota sensible)</label></div>` : ''}
       <div class="padmin-ia-image" id="editor-ia-image-block" style="display:${isSensitive && skipImageDefault ? 'none' : ''};">
         <p class="padmin-ia-image-title">Generación de imagen de portada con IA</p>
-        <button type="button" class="padmin-btn" data-action="generate-image" style="width:100%;margin-bottom:12px;" ${state.generatingImage ? 'disabled' : ''}>${state.generatingImage ? 'Generando imagen…' : 'Generar imagen con IA'}</button>
-        <div class="padmin-field"><label>Prompt sugerido (editable)</label><textarea id="editor-image-prompt" style="min-height:110px;font-size:12px;">${esc(imagePrompt)}</textarea></div>
+        <button type="button" class="padmin-btn-outline" data-action="generate-image" style="width:100%;margin-bottom:12px;" ${state.generatingImage ? 'disabled' : ''}>${state.generatingImage ? 'Generando imagen…' : 'Generar imagen con IA'}</button>
+        <div class="padmin-field"><label for="editor-image-prompt">Prompt sugerido (editable)</label><textarea id="editor-image-prompt" style="min-height:110px;">${esc(imagePrompt)}</textarea></div>
       </div>
       <div class="padmin-field-inline padmin-field"><input id="editor-sponsored" type="checkbox" ${d.is_sponsored ? 'checked' : ''}><label for="editor-sponsored" class="padmin-t-body">Nota patrocinada (publicidad)</label></div>
-      <div class="padmin-field" id="editor-sponsor-name-field" style="margin-bottom:0;display:${d.is_sponsored ? '' : 'none'};"><label>Patrocinado por</label><input id="editor-sponsor-name" type="text" value="${esc(d.sponsor_name)}" placeholder="Nombre del negocio"></div>
+      <div class="padmin-field" id="editor-sponsor-name-field" style="margin-bottom:0;display:${d.is_sponsored ? '' : 'none'};"><label for="editor-sponsor-name">Patrocinado por</label><input id="editor-sponsor-name" type="text" value="${esc(d.sponsor_name)}" placeholder="Nombre del negocio"></div>
       ${renderEditChat()}
     </aside>
     </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <div class="padmin-editor-actions" style="display:flex;gap:10px;flex-wrap:wrap;">
       <button type="button" class="padmin-btn padmin-btn-brand" data-action="submit-review" data-id="${state.editorProposalId}">Enviar a revisión</button>
       <button type="button" class="padmin-btn-outline" data-action="save-draft" data-id="${state.editorProposalId}">Guardar borrador</button>
       ${d.body ? `<button type="button" class="padmin-btn-outline" data-action="run-qa" ${state.qaBusy ? 'disabled' : ''}>${state.qaBusy ? 'Verificando…' : 'Verificar texto'}</button>` : ''}
@@ -174,6 +176,7 @@ function renderAutosaveBanner(): string {
 // guarda por sí solo (misma regla que el resto del panel: guardar es un clic humano).
 function renderVersionHistory(): string {
   const versions = state.editorVersions;
+  if (state.loadErrors.versions && !versions) return errorCard({ message: state.loadErrors.versions });
   if (!versions || !versions.length) return '';
   return `<div class="padmin-editor-card" style="margin-top:10px;">
     <p class="padmin-editor-meta-title">Historial de versiones</p>
@@ -202,10 +205,10 @@ const RENDER_CHANNELS: { key: RenderChannel; label: string }[] = [
 function renderChannelRenders(): string {
   const renders = state.editorRenders;
   return `<div class="padmin-editor-card" style="margin-top:10px;">
-    <p class="padmin-editor-meta-title">Renders por canal</p>
-    <p style="font-size:11px;color:var(--text-mute);margin:0 0 4px;">Empaque del análisis del Motor Editorial para cada canal (si el tema tiene uno; si no, usa título/dek de la nota). "Desactualizado" = el tema ya tiene un análisis más nuevo que el usado aquí.</p>
+    <p class="padmin-editor-meta-title">Versiones por canal</p>
+    <p style="font-size:11px;color:var(--text-mute);margin:0 0 4px;">Empaque del análisis del Motor Editorial para cada canal (si el tema tiene uno; si no, usa el título y la bajada de la nota). "Desactualizado" = el tema ya tiene un análisis más nuevo que el usado aquí.</p>
     ${renders === null
-      ? '<p class="padmin-t-small">Cargando…</p>'
+      ? (state.loadErrors.renders ? errorCard({ message: state.loadErrors.renders }) : '<p class="padmin-t-small">Cargando…</p>')
       : RENDER_CHANNELS.map((c) => renderChannelRow(c.key, c.label, renders.find((r) => r.channel === c.key) || null)).join('')}
   </div>`;
 }
@@ -232,7 +235,7 @@ function renderNotaPreview(): string {
   if (!state.notaPreviewHtml) return '';
   return `<div class="padmin-editor-card" style="margin-top:10px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-      <p style="font-size:11px;font-weight:600;color:var(--text-mute);letter-spacing:0.06em;margin:0;">VISTA PREVIA — así se vería publicada</p>
+      <p style="font-size:11px;font-weight:600;color:var(--text-mute);margin:0;">Vista previa — así se vería publicada</p>
       <button type="button" class="padmin-drawer-close" data-action="close-nota-preview">Cerrar &times;</button>
     </div>
     <iframe srcdoc="${esc(state.notaPreviewHtml)}" class="padmin-preview-frame" sandbox=""></iframe>
@@ -248,12 +251,13 @@ function checkedVal(id: string): boolean {
 
 export function readEditorForm() {
   return {
-    title: inputVal('editor-title'),
+    title: inputVal('editor-title').replace(/\s*[\r\n]+\s*/g, ' '), // pegar puede traer saltos
     body: inputVal('editor-body'),
     section: inputVal('editor-section'),
     dek: inputVal('editor-dek'),
     slug: inputVal('editor-slug'),
     cover_image_url: inputVal('editor-cover'),
+    cover_caption: inputVal('editor-cover-caption'),
     author_name: inputVal('editor-author'),
     is_sponsored: checkedVal('editor-sponsored'),
     sponsor_name: inputVal('editor-sponsor-name'),
@@ -273,7 +277,7 @@ export function buildNotaPreviewDoc(d: NotaPreviewInput): string {
   ).join('');
   const coverUrl = safeHttpUrl(d.cover_image_url);
   const cover = coverUrl
-    ? `<img src="${esc(coverUrl)}" alt="" style="width:100%;max-height:420px;object-fit:cover;border-radius:8px;margin-bottom:24px;display:block;">`
+    ? `<img src="${esc(coverUrl)}" alt="" style="width:100%;max-height:420px;object-fit:cover;border-radius:8px;margin-bottom:24px;display:block;">${d.cover_caption ? `<p style="font-size:13px;line-height:1.5;color:#6B6A60;margin:-16px 0 24px;">${esc(d.cover_caption)}</p>` : ''}`
     : '<div style="width:100%;height:260px;background:#DCE6D6;border-radius:8px;margin-bottom:24px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#2F5233;">Sin imagen de portada</div>';
   const authorName = d.author_name || 'CREA Contenidos';
   const sponsorBlock = d.is_sponsored
@@ -325,8 +329,8 @@ function renderEditChat(): string {
     ${pending ? `<div class="padmin-chat-pending">${pending}</div>` : ''}
     ${state.editChatError ? `<p class="padmin-chat-error">${esc(state.editChatError)}</p>` : ''}
     <div style="display:flex;gap:6px;margin-top:10px;">
-      <textarea id="edit-chat-input" class="padmin-chat-input" placeholder="Instrucción de edición..." rows="2" ${state.editChatBusy ? 'disabled' : ''}></textarea>
-      <button type="button" class="padmin-btn padmin-btn-sm" data-action="send-edit-chat" ${state.editChatBusy ? 'disabled' : ''}>${state.editChatBusy ? '…' : 'Enviar'}</button>
+      <textarea id="edit-chat-input" class="padmin-chat-input" aria-label="Instrucción de edición" placeholder="Instrucción de edición..." rows="2" ${state.editChatBusy ? 'disabled' : ''}></textarea>
+      <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="send-edit-chat" ${state.editChatBusy ? 'disabled' : ''}>${state.editChatBusy ? '…' : 'Enviar'}</button>
     </div>
     ${legend}
   </div>`;

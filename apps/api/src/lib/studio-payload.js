@@ -132,6 +132,9 @@ function studioContentHash(row) {
   const values = HASH_FIELDS.map((f) => (f === 'is_sponsored'
     ? Boolean(row[f])
     : String(row[f] ?? '').replace(/\r\n?/g, '\n').trim()));
+  // Studio no manda pie de foto: si hay uno, se escribió en el portal. Vacío no entra, para
+  // que sigan valiendo las huellas guardadas antes de que existiera la columna.
+  if (row.cover_caption) values.push(row.cover_caption);
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
 

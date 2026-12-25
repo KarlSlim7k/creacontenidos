@@ -6,58 +6,176 @@ interface Props {
   network: string;
   ratio?: 'vertical' | 'horizontal';
   className?: string;
+  title?: string;
+  hasThumb?: boolean;
+  externalUrl?: string;
 }
 
-const { id, network, ratio = 'horizontal', className = '' } = Astro.props;
+const { id, network, ratio = 'horizontal', className = '', title: rawTitle, hasThumb = false, externalUrl } = Astro.props;
 const provider = providerName(network);
+const title = rawTitle || `Video de ${provider}`;
+const base = `/api/public/social/${encodeURIComponent(id)}`;
+const vertical = ratio === 'vertical';
+const noticeId = `aviso-video-${id}`;
 ---
 <div
-  class:list={['social-embed', `social-embed--${ratio}`, className]}
+  class:list={['social-embed', { 'social-embed--vertical': vertical }, className]}
   data-social-embed
-  data-embed-url={`/api/public/social/${encodeURIComponent(id)}/embed`}
+  data-network={network}
+  data-provider={provider}
+  data-title={title}
+  data-external-url={externalUrl}
+  data-embed-url={`${base}/embed`}
 >
-  <div class="social-embed__notice">
-    <strong>Video de {provider}</strong>
-    <span>Al cargarlo, tu navegador se conectará con {provider}.</span>
-    <button type="button" data-social-load>Cargar video</button>
-    <span class="social-embed__status" data-social-status aria-live="polite"></span>
-  </div>
+  <span class="social-embed__fallback" aria-hidden="true">{title}</span>
+  {/* La miniatura sale de nuestro servidor: antes del clic no se conecta con la red. */}
+  {hasThumb && <img src={`${base}/thumb`} alt="" loading="lazy" decoding="async" data-social-thumb />}
+  <button type="button" class="social-embed__play" data-social-load aria-label={`Reproducir: ${title}`} aria-describedby={noticeId} aria-haspopup={vertical ? 'dialog' : undefined}>
+    <span class="social-embed__icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+    </span>
+  </button>
+  <span class="social-embed__notice" id={noticeId} data-social-status aria-live="polite">Al reproducir te conectas con {provider}.</span>
 </div>
 
 <script>
+  document.querySelectorAll<HTMLImageElement>('[data-social-thumb]').forEach((img) => {
+    if (img.complete && !img.naturalWidth) img.remove();
+    else img.addEventListener('error', () => img.remove());
+  });
+
+  // Un video vertical no cabe en la tarjeta 16:9: se ve en un diálogo, uno por página.
+  let dialog: HTMLDialogElement | undefined;
+  let opener: HTMLElement | undefined;
+
+  function videoDialog() {
+    if (dialog) return dialog;
+    const element = document.createElement('dialog');
+    element.className = 'video-dialog';
+    element.setAttribute('aria-labelledby', 'video-dialog-titulo');
+    element.innerHTML = '<div class="video-dialog__head"><p class="video-dialog__title" id="video-dialog-titulo"></p><button type="button" class="video-dialog__close">Cerrar</button></div><div class="video-dialog__stage"></div><a class="video-dialog__link" target="_blank" rel="noopener noreferrer"></a>';
+    // El propio <dialog> solo recibe el clic cuando cae fuera, en el fondo.
+    element.addEventListener('click', ({ target }) => {
+      if (target === element || (target as Element).closest('.video-dialog__close')) element.close();
+    });
+    element.addEventListener('close', () => {
+      element.querySelector('.video-dialog__stage')?.replaceChildren(); // sin iframe no queda sonido
+      opener?.focus({ preventScroll: true });
+    });
+    document.body.append(element);
+    return (dialog = element);
+  }
+
+  // El plugin de Facebook se dibuja al tamaño que dice su URL, no al del iframe.
+  function fitFacebook(iframe: HTMLIFrameElement, width: number, height?: number) {
+    if (!iframe.src.startsWith('https://www.facebook.com/plugins/')) return;
+    const src = new URL(iframe.src);
+    src.searchParams.set('width', String(width));
+    if (height) src.searchParams.set('height', String(height));
+    iframe.src = src.href;
+  }
+
   document.addEventListener('click', async (event) => {
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-social-load]');
-    if (!button) return;
-    const host = button.closest<HTMLElement>('[data-social-embed]');
-    if (!host?.dataset.embedUrl || host.dataset.loading === 'true') return;
-    const status = host.querySelector<HTMLElement>('[data-social-status]');
+    const host = button?.closest<HTMLElement>('[data-social-embed]');
+    if (!host || host.dataset.loading) return;
     host.dataset.loading = 'true';
-    button.disabled = true;
+    const { embedUrl = '', title = '', provider = '', externalUrl } = host.dataset;
+    const status = host.querySelector<HTMLElement>('[data-social-status]');
+    const notice = status?.textContent ?? '';
     if (status) status.textContent = 'Cargando…';
+
+    let iframe: HTMLIFrameElement | null = null;
     try {
-      const response = await fetch(host.dataset.embedUrl);
-      if (!response.ok) throw new Error(String(response.status));
-      const data = await response.json();
-      if (!data.embed_html) throw new Error('sin reproductor');
-      host.innerHTML = data.embed_html;
-    } catch {
-      host.dataset.loading = 'false';
-      button.disabled = false;
-      if (status) status.textContent = 'No pudimos cargar el video. Usa el enlace de la publicación.';
+      const response = await fetch(embedUrl);
+      if (response.ok) {
+        // En <template> el HTML queda inerte: el iframe se ajusta antes de pedir nada.
+        const template = document.createElement('template');
+        template.innerHTML = (await response.json()).embed_html || '';
+        iframe = template.content.querySelector('iframe');
+      }
+    } catch { /* cae en el mensaje con enlace */ }
+
+    // Solo movemos el foco si la persona sigue en esta tarjeta.
+    const hadFocus = host.contains(document.activeElement);
+
+    if (!iframe) {
+      const message = document.createElement('p');
+      message.className = 'social-embed__error';
+      message.setAttribute('role', 'alert');
+      message.textContent = `Este video solo se puede ver en ${provider}`;
+      if (externalUrl) {
+        const link = document.createElement('a');
+        link.href = externalUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = `Abrir en ${provider}`;
+        message.append(link);
+      }
+      host.replaceChildren(message);
+      if (hadFocus) message.querySelector('a')?.focus({ preventScroll: true });
+      return;
     }
+
+    iframe.title = title;
+    if (host.classList.contains('social-embed--vertical')) {
+      // La tarjeta queda como estaba, lista para volver a reproducir.
+      delete host.dataset.loading;
+      if (status) status.textContent = notice;
+      const modal = videoDialog();
+      if (modal.open) return;
+      opener = button ?? undefined;
+      modal.querySelector('.video-dialog__title')!.textContent = title;
+      const link = modal.querySelector<HTMLAnchorElement>('.video-dialog__link')!;
+      link.hidden = !externalUrl;
+      link.href = externalUrl ?? '';
+      link.textContent = `Ver en ${provider}`;
+      modal.showModal(); // el foco cae en "Cerrar", así Escape responde
+      const stage = modal.querySelector<HTMLElement>('.video-dialog__stage')!;
+      // ponytail: se mide al abrir; si giran el teléfono con el video abierto, Facebook no se redibuja.
+      // Sin altura: hay reels apaisados y forzarla les deforma la carátula.
+      fitFacebook(iframe, Math.round(stage.clientHeight * 9 / 16));
+      stage.append(iframe);
+      return;
+    }
+
+    fitFacebook(iframe, host.clientWidth, host.clientHeight);
+    host.replaceChildren(iframe);
+    if (hadFocus) iframe.focus({ preventScroll: true });
   });
 </script>
 
 <style>
-  .social-embed { position: relative; width: 100%; overflow: hidden; background: #172019; }
-  .social-embed--vertical { aspect-ratio: 9 / 16; }
-  .social-embed--horizontal { aspect-ratio: 4 / 3; }
-  .social-embed__notice { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 22px; color: #fff; text-align: center; }
-  .social-embed__notice strong { font: 600 14px/1.3 var(--font-body); }
-  .social-embed__notice span { max-width: 260px; font: 12px/1.45 var(--font-body); color: #d9ded9; }
-  .social-embed__notice button { border: 1px solid #fff; border-radius: 6px; padding: 8px 12px; background: #fff; color: #172019; font: 600 12px/1 var(--font-body); cursor: pointer; }
-  .social-embed__notice button:focus-visible { outline: 3px solid #e1a93b; outline-offset: 3px; }
-  .social-embed__notice button:disabled { opacity: .65; cursor: wait; }
-  .social-embed__status { min-height: 18px; }
-  .social-embed :global(iframe) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; border: 0; }
+  .social-embed { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; background: var(--brand-bg, var(--brand)); color: #fff; }
+  .social-embed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--brand-bg, var(--brand)); }
+  .social-embed--vertical img { object-fit: contain; }
+  .social-embed__fallback { position: absolute; top: 10px; left: 14px; right: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font: 500 15px/1.35 var(--font-display); text-align: center; }
+  .social-embed__play { position: absolute; inset: 0; width: 100%; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; cursor: pointer; }
+  .social-embed__play:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .social-embed__icon { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--brand-bg, var(--brand)); background: #fff; color: #1F2A22; }
+  .social-embed__notice { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 8px; background: var(--brand-bg, var(--brand)); font: 13px/1.35 var(--font-body); text-align: center; pointer-events: none; }
+  @container (max-width: 260px) {
+    .social-embed__fallback { top: 6px; }
+    .social-embed__icon { width: 44px; height: 44px; }
+    .social-embed__notice { padding: 3px 4px; line-height: 1.2; }
+  }
+  @container (max-width: 280px) {
+    .social-embed__fallback { -webkit-line-clamp: 1; line-clamp: 1; }
+  }
+
+  .social-embed :global(iframe) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; min-height: 0 !important; border: 0; }
+
+  .social-embed :global(.social-embed__error) { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 12px; font: 15px/1.4 var(--font-body); text-align: center; }
+  .social-embed :global(.social-embed__error a) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px; background: #fff; color: #1F2A22; font-size: 13px; font-weight: 600; }
+  .social-embed :global(.social-embed__error a:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  :global(.video-dialog) { --alto: min(85dvh, 168.9vw, 100dvh - 130px); --ancho: calc(var(--alto) * 9 / 16); width: max(var(--ancho), min(280px, 95vw)); max-width: 95vw; max-height: 100dvh; margin: auto; padding: 0; overflow: auto; border: 0.5px solid var(--line); border-radius: 10px; background: var(--bg-2); color: var(--text); }
+  :global(.video-dialog::backdrop) { background: rgb(0 0 0 / 0.8); }
+  :global(body:has(.video-dialog[open])) { overflow: hidden; }
+  :global(.video-dialog__head) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; }
+  :global(.video-dialog__title) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 0; font: 500 15px/1.35 var(--font-display); overflow-wrap: anywhere; }
+  :global(.video-dialog__close) { flex-shrink: 0; min-width: 72px; min-height: 44px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 15px; cursor: pointer; }
+  :global(.video-dialog__stage) { display: flex; justify-content: center; height: var(--alto); background: #000; }
+  :global(.video-dialog__stage iframe) { width: var(--ancho) !important; height: 100% !important; min-height: 0 !important; border: 0; }
+  :global(.video-dialog__link) { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 13px; text-decoration: underline; }
 </style>

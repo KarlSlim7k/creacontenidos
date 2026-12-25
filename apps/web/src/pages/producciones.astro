@@ -1,52 +1,47 @@
 ---
 import EditorialLayout from '../layouts/EditorialLayout.astro';
 import EmptyState from '../components/EmptyState.astro';
-import SocialEmbed from '../components/SocialEmbed.astro';
-import { creaApiOrFail, type SocialPost } from '../lib/api';
-import { providerName, videoRatio } from '../lib/format';
+import VideoCard from '../components/VideoCard.astro';
+import Pagination from '../components/Pagination.astro';
+import { creaApiOrFail, pageNumber, type SocialPost } from '../lib/api';
 
-const { data: posts, failed } = await creaApiOrFail<SocialPost[]>('/api/public/social?limit=24', []);
+const PER_PAGE = 24;
+const page = pageNumber(Astro.url);
+// Se pide uno de más para saber si hay página siguiente.
+const { data, failed } = await creaApiOrFail<SocialPost[]>(`/api/public/social?limit=${PER_PAGE + 1}&offset=${(page - 1) * PER_PAGE}`, []);
+const posts = data.slice(0, PER_PAGE);
 ---
 <EditorialLayout
   title="Producciones CREA"
   description="Videos y producciones de CREA Contenidos: programas, reportajes y clips de la redacción de Perote."
   noJsWarning="CREA Contenidos necesita JavaScript para mostrar el contenido. Actívalo para ver las producciones."
 >
-  <main class="container" style="padding-top:32px;padding-bottom:8px;">
-    <div class="eyebrow" style="margin-bottom:8px;">PRODUCCIONES CREA</div>
-    <h1 style="font-size:32px;margin:0 0 10px;max-width:560px;">Los videos de la redacción de Perote</h1>
-    <p class="card-dek" style="font-size:14px;line-height:1.6;margin:0 0 28px;max-width:560px;">Programas, videos y clips del equipo CREA.</p>
-  </main>
+  <main class="container" style="padding-top:32px;padding-bottom:40px;">
+    <div class="eyebrow prod-eyebrow">PRODUCCIONES CREA</div>
+    <h1 class="prod-h1">Los videos de la redacción de Perote</h1>
+    <p class="prod-dek">Programas, videos y clips del equipo CREA.</p>
 
-  <div class="container" style="padding-bottom:40px;">
     {failed ? (
       <EmptyState title="La redacción está teniendo un detalle técnico" body="No pudimos cargar las producciones en este momento. Vuelve a intentarlo en unos minutos." />
+    ) : posts.length === 0 && page > 1 ? (
+      <EmptyState title="No hay más videos" body="Ya llegaste al final de las producciones." cta={{ href: '/producciones', label: 'Ver los más recientes' }} />
     ) : posts.length === 0 ? (
       <EmptyState title="Aún no hay producciones" body="La redacción está preparando los videos. Vuelve pronto o escríbenos a comunidad@crea-contenidos.com." />
     ) : (
-      <div class="prod-grid">
-        {posts.map((p) => (
-          <article class="prod-card">
-            <SocialEmbed id={p.id} network={p.network} ratio={videoRatio(p)} />
-            <div class="prod-meta">
-              <p class="prod-author">{p.author_name || 'CREA Contenidos'}</p>
-              <p class="prod-title">{p.title || 'Producción CREA'}</p>
-              <a class="prod-cta" href={p.external_url} target="_blank" rel="noopener noreferrer">Ver en {providerName(p.network)} &rarr;</a>
-            </div>
-          </article>
-        ))}
-      </div>
+      <>
+        <h2 class="visually-hidden">Videos</h2>
+        <div class="prod-grid">
+          {posts.map((p) => <VideoCard post={p} />)}
+        </div>
+        <Pagination page={page} hasNext={data.length > PER_PAGE} basePath="/producciones" />
+      </>
     )}
-  </div>
+  </main>
 </EditorialLayout>
 
 <style>
-  .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 28px; }
-  .prod-card { background: #fff; border: 0.5px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
-  .prod-meta { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
-  .prod-author { font-size: 11px; font-weight: 600; color: var(--brand); text-transform: uppercase; letter-spacing: 0.04em; margin: 0; }
-  .prod-title { font-size: 13px; font-weight: 500; color: var(--text); margin: 0; line-height: 1.4; }
-  .prod-cta { font-size: 11px; color: var(--accent-text); text-decoration: underline; }
-  @media (max-width: 640px) { .prod-grid { grid-template-columns: 1fr 1fr; gap: 14px; } }
-  @media (max-width: 420px) { .prod-grid { grid-template-columns: 1fr; } }
+  .prod-eyebrow { font-size: 12px; margin-bottom: 8px; }
+  .prod-h1 { font-size: 32px; margin: 0 0 10px; max-width: 560px; text-wrap: balance; }
+  .prod-dek { font-size: 15px; line-height: 1.6; color: var(--text-mute); margin: 0 0 28px; max-width: 560px; }
+  .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px; }
 </style>

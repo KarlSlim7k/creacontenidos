@@ -3,14 +3,18 @@ import EditorialLayout from '../../layouts/EditorialLayout.astro';
 import ArticleCardRow from '../../components/ArticleCardRow.astro';
 import MostReadItem from '../../components/MostReadItem.astro';
 import EmptyState from '../../components/EmptyState.astro';
-import ChipGroup from '../../components/ChipGroup.astro';
-import { creaApiSafe, creaApiOrFail, OFFLINE_STATE, type Article } from '../../lib/api';
+import Pagination from '../../components/Pagination.astro';
+import { creaApiSafe, creaApiOrFail, pageNumber, OFFLINE_STATE, type Article } from '../../lib/api';
 import { isSection } from '../../lib/sections';
 
-const raw = Astro.params.seccion || '';
-const name = isSection(raw) ? raw : 'Local';
+const name = Astro.params.seccion || '';
+if (!isSection(name)) return Astro.rewrite('/404');
 
-const { data: articles, failed: articlesFailed } = await creaApiOrFail<Article[]>('/api/public/articles?section=' + encodeURIComponent(name), []);
+const PER_PAGE = 20;
+const page = pageNumber(Astro.url);
+// Se pide una de más para saber si hay página siguiente.
+const { data, failed } = await creaApiOrFail<Article[]>(`/api/public/articles?section=${encodeURIComponent(name)}&limit=${PER_PAGE + 1}&offset=${(page - 1) * PER_PAGE}`, []);
+const articles = data.slice(0, PER_PAGE);
 const mostRead = await creaApiSafe<Article[]>('/api/public/articles?sort=views&limit=3', []);
 ---
 <EditorialLayout
@@ -21,16 +25,14 @@ const mostRead = await creaApiSafe<Article[]>('/api/public/articles?sort=views&l
   <main class="container" style="padding-top:24px;padding-bottom:40px;">
     <div class="eyebrow" style="margin-bottom:6px;">SECCIÓN</div>
     <h1 style="font-size:34px;margin:0 0 8px;">{name}</h1>
-    <p class="card-dek" style="font-size:13px;margin:0 0 20px;max-width:520px;">Cobertura de {name} en Perote y el corredor Perote&ndash;Xalapa&ndash;Puebla.</p>
+    <p class="card-dek" style="margin:0 0 12px;max-width:520px;">Cobertura de {name} en Perote y el corredor Perote&ndash;Xalapa&ndash;Puebla.</p>
 
-    <div style="margin-bottom:24px;">
-      <ChipGroup options={['Esta semana', 'Hoy', 'Este mes', 'Todo']} dataAttr="data-date-filter" initialActive="Esta semana" />
-    </div>
-
-    <div class="grid" style="grid-template-columns:1fr;gap:28px;">
-      <div>
-        {articlesFailed ? (
+    <div class="layout">
+      <div class="list">
+        {failed ? (
           <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} />
+        ) : articles.length === 0 && page > 1 ? (
+          <EmptyState title="No hay más notas" body="Ya llegaste al final de esta sección." cta={{ href: Astro.url.pathname, label: 'Ver las más recientes' }} />
         ) : articles.length === 0 ? (
           <EmptyState
             title={`Aún no hay notas en ${name}`}
@@ -38,25 +40,48 @@ const mostRead = await creaApiSafe<Article[]>('/api/public/articles?sort=views&l
             cta={{ href: '/', label: 'Volver a portada' }}
           />
         ) : (
-          articles.map((a) => <ArticleCardRow article={a} />)
+          <>
+            {articles.map((a) => (
+              <div class="item">
+                <ArticleCardRow article={a} />
+                {a.dek && <p class="card-dek line-clamp-2">{a.dek}</p>}
+              </div>
+            ))}
+            <Pagination page={page} hasNext={data.length > PER_PAGE} basePath={Astro.url.pathname} />
+          </>
         )}
       </div>
-    </div>
 
-    <div style="margin-top:28px;padding-top:20px;border-top:0.5px solid var(--line);">
-      <div class="panel" style="margin-bottom:20px;">
-        <div class="eyebrow" style="margin-bottom:8px;">PUBLICIDAD</div>
-        <div class="img-ph" style="aspect-ratio:4/5;margin-bottom:10px;"><span class="cap">espacio display</span></div>
-        <a href="/estudio/servicios" style="font-size:11px;color:var(--accent-text);text-decoration:underline;">Anunciar aquí</a>
-      </div>
-      {mostRead.length > 0 && (
-        <>
-          <div class="eyebrow" style="margin-bottom:12px;">LO MÁS LEÍDO</div>
-          <div>
+      <aside>
+        {mostRead.length > 0 && (
+          <>
+            <h2 class="eyebrow" style="font-family:var(--font-body);margin-bottom:12px;">LO MÁS LEÍDO</h2>
             {mostRead.map((a, i) => <MostReadItem article={a} rank={i + 1} last={i === mostRead.length - 1} />)}
-          </div>
-        </>
-      )}
+          </>
+        )}
+        <a href="/estudio/servicios" class="advertise">Anúnciate en CREA</a>
+      </aside>
     </div>
   </main>
 </EditorialLayout>
+
+<style>
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .item .card-dek { display: none; }
+  .advertise { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; font-size: 13px; color: var(--accent-text); text-decoration: underline; }
+
+  /* El resumen va entre título y firma sin tocar ArticleCardRow: la fila y su texto
+     se disuelven en esta columna y la foto queda a la izquierda. */
+  @media (min-width: 640px) {
+    .item { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 129px; padding: 16px 0 16px 156px; border-bottom: 0.5px solid var(--line); }
+    .item :global(.row),
+    .item :global(.row-copy) { display: contents; }
+    .item :global(.row-cover) { position: absolute; left: 0; top: 16px; }
+    .item .card-dek { display: -webkit-box; margin-bottom: 6px; }
+    .item :global(.card-byline) { order: 1; }
+  }
+  @media (min-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; }
+    aside { padding-top: 16px; }
+  }
+</style>

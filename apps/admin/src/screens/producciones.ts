@@ -1,6 +1,6 @@
 // CREA Panel Admin — pantallas Producciones (social embeds) y Publicadas.
 import { state, type SocialPost, type Proposal, type StudioMagazineItem } from '../store';
-import { esc, loadingCard, errorCard, relativeTime, badge, paginateRows, renderPager, safeHttpUrl, detectNetwork, NETWORK_LABELS } from '../util';
+import { esc, loadingCard, errorCard, relativeTime, badge, paginateRows, renderPager, safeHttpUrl, detectNetwork, NETWORK_LABELS, capitalize } from '../util';
 import { icon, type IconName } from '../icons';
 
 const NETWORK_COLORS: Record<string, { color: string; iconName: IconName }> = {
@@ -61,19 +61,19 @@ export function renderProducciones(): string {
     <!-- Barra de resumen métrico -->
     <div class="padmin-pipeline-metrics-bar">
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">TOTAL VIDEOS</span>
+        <span class="padmin-pipeline-metric-label">Total de videos</span>
         <span class="padmin-pipeline-metric-value">${posts.length}</span>
       </div>
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">PUBLICADOS EN SITIO</span>
+        <span class="padmin-pipeline-metric-label">Publicados en el sitio</span>
         <span class="padmin-pipeline-metric-value" style="color:var(--brand);">${totalPublished}</span>
       </div>
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">BORRADORES</span>
+        <span class="padmin-pipeline-metric-label">Borradores</span>
         <span class="padmin-pipeline-metric-value" style="color:var(--text-mute);">${totalDrafts}</span>
       </div>
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">POR ORIGEN</span>
+        <span class="padmin-pipeline-metric-label">Por origen</span>
         <span class="padmin-pipeline-metric-value" style="font-size:13px;font-weight:500;">
 ${Object.entries(NETWORK_LABELS).map(([id, label]) => `${label} (${posts.filter((p: SocialPost) => p.network === id).length})`).join(' · ')}
         </span>
@@ -83,36 +83,36 @@ ${Object.entries(NETWORK_LABELS).map(([id, label]) => `${label} (${posts.filter(
     <!-- Barra de filtros y búsqueda -->
     <div class="padmin-card padmin-pipeline-action-bar" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span style="font-size:11px;font-weight:600;color:var(--text-mute);margin-right:4px;">ORIGEN:</span>
+        <span style="font-size:11px;font-weight:600;color:var(--text-mute);margin-right:4px;">Origen:</span>
         ${networks.map((n) => {
           const active = netFilter === n.id;
-          return `<button type="button" class="padmin-chip${active ? ' active' : ''}" data-action="set-producciones-network" data-value="${n.id}">${esc(n.label)}</button>`;
+          return `<button type="button" class="padmin-chip${active ? ' active' : ''}" aria-pressed="${active}" data-action="set-producciones-network" data-value="${n.id}">${esc(n.label)}</button>`;
         }).join('')}
       </div>
 
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span style="font-size:11px;font-weight:600;color:var(--text-mute);margin-right:4px;">ESTADO:</span>
+        <span style="font-size:11px;font-weight:600;color:var(--text-mute);margin-right:4px;">Estado:</span>
         ${statuses.map((s) => {
           const active = statusFilter === s.id;
-          return `<button type="button" class="padmin-chip${active ? ' active' : ''}" data-action="set-producciones-status" data-value="${s.id}">${esc(s.label)}</button>`;
+          return `<button type="button" class="padmin-chip${active ? ' active' : ''}" aria-pressed="${active}" data-action="set-producciones-status" data-value="${s.id}">${esc(s.label)}</button>`;
         }).join('')}
       </div>
 
       <div style="display:flex;align-items:center;gap:6px;flex:1;max-width:320px;min-width:200px;">
-        <input id="producciones-search-input" type="search" placeholder="Buscar por título, autor o URL…" value="${esc(state.produccionesSearch || '')}" style="width:100%;font-size:12px;padding:6px 10px;border-radius:6px;border:0.5px solid var(--line-soft);background:var(--bg-admin);color:var(--text);">
-        ${state.produccionesSearch ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="clear-producciones-search" style="padding:4px 8px;">&times;</button>` : ''}
+        <input id="producciones-search-input" class="padmin-search" type="search" aria-label="Buscar videos" placeholder="Buscar por título, autor o URL…" value="${esc(state.produccionesSearch || '')}">
+        ${state.produccionesSearch ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="clear-producciones-search" aria-label="Borrar búsqueda" style="padding:4px 8px;">&times;</button>` : ''}
       </div>
     </div>
 
     <!-- Listado de producciones -->
     <div class="padmin-card">
       <div class="padmin-table-head padmin-cols-social">
-        <span>MINI</span>
-        <span>ORIGEN</span>
-        <span>TÍTULO / AUTOR</span>
-        <span style="text-align:center;">ORDEN</span>
-        <span>ESTADO</span>
-        <span style="text-align:right;">ACCIONES</span>
+        <span>Mini</span>
+        <span>Origen</span>
+        <span>Título / autor</span>
+        <span style="text-align:center;">Orden</span>
+        <span>Estado</span>
+        <span style="text-align:right;">Acciones</span>
       </div>
 
       ${filtered.length ? pageItems.map((p: SocialPost) => {
@@ -127,8 +127,8 @@ ${Object.entries(NETWORK_LABELS).map(([id, label]) => `${label} (${posts.filter(
           </div>
 
           <div>
-            <span class="padmin-badge" style="background:var(--bg-soft);color:${netConf.color};font-weight:600;font-size:11px;display:inline-flex;align-items:center;gap:4px;">
-              ${icon(netConf.iconName, { size: 12 })} ${esc(NETWORK_LABELS[p.network] || p.network)}
+            <span class="padmin-badge" style="background:var(--bg-soft);color:var(--text);font-weight:600;font-size:11px;display:inline-flex;align-items:center;gap:4px;">
+              <span style="color:${netConf.color};display:inline-flex;">${icon(netConf.iconName, { size: 12 })}</span> ${esc(NETWORK_LABELS[p.network] || p.network)}
             </span>
           </div>
 
@@ -158,7 +158,7 @@ ${Object.entries(NETWORK_LABELS).map(([id, label]) => `${label} (${posts.filter(
             </button>
             <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="open-edit-social" data-id="${p.id}" title="Editar" aria-label="Editar">${icon('edit', { size: 11 })}</button>
             <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="refetch-social" data-id="${p.id}" title="Actualizar miniatura y datos" aria-label="Actualizar miniatura y datos">${icon('refresh', { size: 11 })}</button>
-            ${state.user!.role === 'director' ? `<button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="delete-social" data-id="${p.id}" title="Eliminar">${icon('trash', { size: 11 })}</button>` : ''}
+            ${state.user!.role === 'director' ? `<button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="delete-social" data-id="${p.id}" title="Eliminar">${icon('trash', { size: 11 })}</button>` : ''}
           </div>
         </div>`;
       }).join('') : `<div class="padmin-row"><p class="padmin-row-meta">${posts.length ? 'No hay producciones que coincidan con los filtros seleccionados.' : 'Aún no hay producciones. Usa “Agregar video” con un enlace de Google Drive o de una red.'}</p></div>`}
@@ -196,7 +196,8 @@ function renderSocialForm(): string {
         </div>
         <div class="padmin-field">
           <label for="social-title">Título</label>
-          <input id="social-title" type="text" maxlength="300" value="${esc(d.title)}" placeholder="Vacío: el del archivo o publicación">
+          <input id="social-title" type="text" maxlength="300" value="${esc(d.title)}" aria-describedby="social-title-hint">
+          <p id="social-title-hint" class="padmin-row-meta" style="margin:0;">Obligatorio para publicar. Si lo dejas vacío se usa el del enlace, cuando lo trae (Facebook e Instagram casi nunca).</p>
         </div>
         <div class="padmin-field">
           <label for="social-orientation">Formato</label>
@@ -237,7 +238,7 @@ function renderPreviewSocialModal(): string {
           <p style="font-size:14px;font-weight:600;color:var(--text);margin:0 0 4px;">${esc(post.title || 'Previsualización de video')}</p>
           <p style="font-size:11px;color:var(--text-mute);margin:0;">Origen: <strong>${esc(NETWORK_LABELS[post.network] || post.network)}</strong> ${post.author_name ? `· Autor: ${esc(post.author_name)}` : ''}</p>
         </div>
-        <button type="button" class="padmin-drawer-close" data-action="close-preview-social">&times;</button>
+        <button type="button" class="padmin-drawer-close" data-action="close-preview-social" aria-label="Cerrar">&times;</button>
       </div>
 
       <div style="background:#000;border-radius:8px;overflow:hidden;min-height:300px;display:flex;align-items:center;justify-content:center;margin-bottom:14px;">
@@ -269,12 +270,12 @@ export function renderPublicadas(): string {
   const rows = published.map((p: Proposal) =>
     `<div class="padmin-row" style="flex-wrap:wrap;gap:8px;">
       <div style="min-width:0;">
-        <p class="padmin-row-title">${esc(p.title)}</p>
-        <p class="padmin-row-meta">${esc(p.section || '')}${p.published_at ? ' · publicada ' + esc(relativeTime(p.published_at)) : ''}${p.author_name ? ' · ' + esc(p.author_name) : ''}${p.view_count != null ? ' · ' + p.view_count + ' vistas' : ''}</p>
+        <p class="padmin-row-title padmin-titular">${esc(p.title)}</p>
+        <p class="padmin-row-meta">${esc(capitalize(p.section || ''))}${p.published_at ? ' · publicada ' + esc(relativeTime(p.published_at)) : ''}${p.author_name ? ' · ' + esc(p.author_name) : ''}${p.view_count != null ? ' · ' + p.view_count + ' vistas' : ''}</p>
       </div>
       <span style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="reopen-published" data-id="${p.id}">Editar</button>
-        ${state.user!.role === 'director' ? `<button type="button" class="padmin-btn-sm padmin-btn-danger" data-action="open-delete-published" data-id="${p.id}">Eliminar</button>` : ''}
+        <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="reopen-published" data-id="${p.id}">Retirar y editar</button>
+        ${state.user!.role === 'director' ? `<button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="open-delete-published" data-id="${p.id}">Eliminar</button>` : ''}
       </span>
     </div>`
   ).join('');
@@ -291,12 +292,16 @@ export function renderPublicadas(): string {
       </span>
     </div>`
   ).join('');
+  const magError = state.loadErrors.magazines;
   return `<div>
     <h1 class="padmin-h1">Publicadas</h1>
-    <p class="padmin-lede">Notas visibles en el sitio (incluidas las enviadas desde CREA-Studio). "Editar" la regresa a borrador y sale del sitio hasta que se vuelva a publicar tras pasar por revisión.</p>
+    <p class="padmin-lede">Notas visibles en el sitio (incluidas las enviadas desde CREA-Studio). "Retirar y editar" la regresa a borrador y sale del sitio hasta que se vuelva a publicar tras pasar por revisión.</p>
     <div class="padmin-card">${rows || '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay notas publicadas.</p></div>'}</div>
     <p class="padmin-section-title" style="margin-top:24px;">Revistas digitales y piezas de CREA-Studio</p>
-    <div class="padmin-card">${studioMagazines == null ? '<div class="padmin-row"><p class="padmin-row-meta">Cargando revistas de CREA-Studio…</p></div>' : (magRows || '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay revistas publicadas desde CREA-Studio.</p></div>')}</div>
+    ${magError ? errorCard({ message: magError }) : ''}
+    ${studioMagazines == null
+      ? (magError ? '' : '<div class="padmin-card"><div class="padmin-row"><p class="padmin-row-meta">Cargando revistas de CREA-Studio…</p></div></div>')
+      : `<div class="padmin-card">${magRows || '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay revistas publicadas desde CREA-Studio.</p></div>'}</div>`}
     ${renderDeletePublishedModal()}
   </div>`;
 }
@@ -316,7 +321,7 @@ function renderDeletePublishedModal(): string {
         <p style="font-size:13px;color:var(--text);margin:0;flex:1;min-width:0;overflow-wrap:anywhere;">${esc(piece.title)}</p>
         <button type="button" class="padmin-btn-sm padmin-btn-outline" style="flex-shrink:0;" data-action="copy-delete-title" data-text="${esc(piece.title)}">Copiar</button>
       </div>
-      <input id="delete-published-input" type="text" class="padmin-sponsor-input" style="font-size:13px;padding:9px 10px;margin-bottom:4px;" placeholder="Pega o escribe el título aquí" autocomplete="off">
+      <input id="delete-published-input" type="text" class="padmin-search" aria-label="Título de la nota a eliminar" style="padding:9px 10px;margin-bottom:4px;" placeholder="Pega o escribe el título aquí" autocomplete="off">
       ${errorHtml}
       <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;">
         <button type="button" class="padmin-btn-outline" data-action="close-delete-published">Cancelar</button>

@@ -4,6 +4,8 @@ import Cover from '../../components/Cover.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import NewsletterForm from '../../components/NewsletterForm.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
+import ArticleBody from '../../components/ArticleBody.astro';
+import { parseMarkdown, type Block } from '../../lib/markdown';
 import { creaApi, ApiError, OFFLINE_STATE, type Article } from '../../lib/api';
 import { notaHref, perfilHref, seccionHref, initials, fechaLarga } from '../../lib/format';
 import { newsArticleJsonLd } from '../../lib/jsonld';
@@ -34,7 +36,7 @@ if (article) {
 }
 
 let image: string | null = null;
-let paras: string[] = [];
+let blocks: Block[] = [];
 let minutes = 1;
 let fecha = '';
 if (article) {
@@ -45,7 +47,7 @@ if (article) {
   const body = String(article.body || '');
   minutes = Math.max(1, Math.round(body.split(/\s+/).length / 200));
   fecha = fechaLarga(article.published_at);
-  paras = body.split(/\n\s*\n/).filter(Boolean);
+  blocks = parseMarkdown(body);
 }
 
 const ogImage = image && image.includes('/api/public/images/') ? `${image}?w=1200` : image;
@@ -63,39 +65,42 @@ const noteUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').toStr
     {jsonLd && <script type="application/ld+json" set:html={jsonLd} is:inline nonce={cspNonce} />}
   </Fragment>
 
-  <main class="container narrow" style="padding-top:28px;" data-article-slug={article?.slug}>
+  <main class="container narrow nota" style="padding-top:28px;" data-article-slug={article?.slug}>
     {fail ? (
       <EmptyState title={fail.title} body={fail.body} cta={{ href: '/', label: 'Volver a portada' }} />
     ) : article && (
       <>
-        <a href={seccionHref(article.section)} class="eyebrow" style="display:block;margin-bottom:10px;">
+        <a href={seccionHref(article.section)} class="eyebrow nota-section">
           {article.section.toUpperCase()}{article.is_sponsored ? ' · CONTENIDO PATROCINADO' : ''}
         </a>
-        <h1 style="font-size:34px;line-height:1.2;margin:0 0 16px;">{article.title}</h1>
+        <h1 class="nota-title">{article.title}</h1>
+        {article.dek && <p class="nota-dek">{article.dek}</p>}
         <div style="display:flex;align-items:center;gap:12px;padding-bottom:20px;border-bottom:0.5px solid var(--line);margin-bottom:24px;">
           <a href={perfilHref(article.author_name)} class="avatar" style="width:36px;height:36px;"><span style="font-size:13px;">{initials(article.author_name)}</span></a>
-          <div style="font-size:12px;color:var(--text-mute);">
-            <a href={perfilHref(article.author_name)} style="color:var(--text);font-weight:500;">{article.author_name}</a> &middot; {fecha} &middot; {minutes} min de lectura
+          <div class="nota-meta">
+            <a href={perfilHref(article.author_name)} style="display:inline-block;padding:2px 0;color:var(--text);font-weight:500;">{article.author_name}</a> &middot; {fecha} &middot; {minutes} min de lectura
           </div>
         </div>
 
         <ShareButtons url={noteUrl} title={article.title} />
 
-        <Cover coverUrl={article.cover_image_url} section={article.section} class="featured ratio-16-9" style="margin-bottom:24px;" alt={article.title} imageWidth={1200} imageHeight={675} eager />
+        <figure class="nota-foto">
+          <Cover coverUrl={article.cover_image_url} section={article.section} class="featured ratio-16-9" alt={article.title} imageWidth={1200} imageHeight={675} eager />
+          {article.cover_image_url && article.cover_caption && <figcaption>{article.cover_caption}</figcaption>}
+        </figure>
 
-        {paras.map((p, i) => (
-          <>
-            <p style="font-size:16px;line-height:1.75;margin:0 0 18px;">{p}</p>
-            {i === Math.min(1, paras.length - 1) && !article!.is_sponsored && (
-              <div style="background:var(--bg-3);border-radius:8px;padding:18px 20px;margin-bottom:24px;">
+        <ArticleBody blocks={blocks}>
+          <Fragment slot="aviso">
+            {!article.is_sponsored && (
+              <div class="nota-aliados">
                 <div class="eyebrow" style="margin-bottom:8px;">ALIADOS DE CREA</div>
-                <p style="font-size:13px;margin:0;line-height:1.55;">Esta cobertura es posible gracias a los negocios que patrocinan a CREA. <a href="/patrocinado" style="color:var(--accent-text);text-decoration:underline;">Conoce el contenido patrocinado</a> &middot; <a href="/estudio/servicios" style="color:var(--accent-text);text-decoration:underline;">Conoce cómo patrocinar</a></p>
+                <p>Esta cobertura es posible gracias a los negocios que patrocinan a CREA. <a href="/patrocinado">Conoce el contenido patrocinado</a> &middot; <a href="/estudio/servicios">Conoce cómo patrocinar</a></p>
               </div>
             )}
-          </>
-        ))}
+          </Fragment>
+        </ArticleBody>
         {article.is_sponsored && (
-          <div style="background:var(--bg-3);border-radius:8px;padding:14px 18px;font-size:12px;color:var(--text-mute);">
+          <div style="background:var(--bg-3);border-radius:8px;padding:14px 18px;font-size:13px;color:var(--text-mute);">
             Contenido patrocinado por <strong style="color:var(--text);">{article.sponsor_name || 'un aliado de CREA'}</strong>.
           </div>
         )}
@@ -103,8 +108,8 @@ const noteUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').toStr
         <a href={perfilHref(article.author_name)} style="display:flex;gap:14px;align-items:center;background:var(--bg-2);border:0.5px solid var(--line);border-radius:8px;padding:16px 18px;margin:28px 0;">
           <div class="avatar" style="width:44px;height:44px;"><span style="font-size:15px;">{initials(article.author_name)}</span></div>
           <div>
-            <p style="font-size:13px;font-weight:600;margin:0 0 2px;">{article.author_name}</p>
-            <p style="font-size:12px;color:var(--text-mute);margin:0;">Colabora en CREA Contenidos &middot; Ver perfil</p>
+            <p style="font-size:15px;font-weight:600;margin:0 0 2px;">{article.author_name}</p>
+            <p style="font-size:13px;color:var(--text-mute);margin:0;">Colabora en CREA Contenidos &middot; Ver perfil</p>
           </div>
         </a>
 
@@ -118,22 +123,36 @@ const noteUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').toStr
   </main>
 
   {article && (
-    <div class="container narrow">
+    <div class="container narrow nota">
       <NewsletterForm idPrefix="nl-nota" title='¿Te gustó? Recibe "Buenos días, Perote" cada mañana' />
     </div>
   )}
 
   {related.length > 0 && (
     <div class="container" style="max-width:900px;padding-top:8px;padding-bottom:24px;">
-      <h2 class="eyebrow" style="margin-bottom:14px;font-size:11px;">NOTAS RELACIONADAS</h2>
+      <h2 class="eyebrow" style="margin-bottom:14px;">NOTAS RELACIONADAS</h2>
       <div class="grid grid-3">
         {related.map((a) => (
           <a href={notaHref(a.slug)}>
             <Cover coverUrl={a.cover_image_url} section={a.section} class="ratio-4-3" style="margin-bottom:8px;" />
-            <h3 class="card-title" style="font-size:13px;line-height:1.4;font-weight:500;">{a.title}</h3>
+            <h3 class="card-title" style="font-size:18px;line-height:1.35;font-weight:500;">{a.title}</h3>
           </a>
         ))}
       </div>
     </div>
   )}
 </EditorialLayout>
+
+<style>
+  /* Una sola columna de lectura: ~68 caracteres por renglón a 18px. */
+  .container.nota { max-width: 660px; }
+  .nota-section { display: block; padding: 4px 0; margin-bottom: 6px; }
+  .nota-title { font-size: clamp(26px, 6vw, 38px); line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; margin: 0 0 12px; }
+  .nota-dek { font-size: 18px; line-height: 1.5; color: var(--text-mute); margin: 0 0 18px; }
+  .nota-meta { font-size: 13px; line-height: 1.5; color: var(--text-mute); }
+  .nota-foto { margin: 0 0 24px; }
+  .nota-foto figcaption { font-size: 13px; line-height: 1.5; color: var(--text-mute); margin-top: 8px; overflow-wrap: anywhere; }
+  .nota-aliados { background: var(--bg-3); border-radius: 8px; padding: 18px 20px; margin-bottom: 24px; }
+  .nota-aliados p { font-size: 15px; line-height: 1.55; }
+  .nota-aliados a { color: var(--accent-text); text-decoration: underline; }
+</style>

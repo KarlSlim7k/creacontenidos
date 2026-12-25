@@ -61,7 +61,7 @@ async function main() {
     const created = await fetch(`${BASE}/api/admin/social`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
-      body: JSON.stringify({ external_url: SAMPLE_URL, position: 99 }),
+      body: JSON.stringify({ external_url: SAMPLE_URL, title: 'Video del check', position: 99 }),
     });
     const createdBody = await created.json();
     assert.ok(created.status === 201, 'POST /api/admin/social esperaba 201, dio ' + created.status);
@@ -105,6 +105,37 @@ async function main() {
     assert.strictEqual(await tercerTiempo(), false);
     await patch({ is_tercer_tiempo: true });
     assert.strictEqual(await tercerTiempo(), true);
+
+    // 7d) Publicar exige título; un borrador o un video viejo sin título se puede seguir moviendo.
+    const fbUrl = `https://www.facebook.com/creacontenidos/videos/${Date.now()}/`;
+    const postFb = (body) => fetch(`${BASE}/api/admin/social`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
+      body: JSON.stringify({ external_url: fbUrl, ...body }),
+    });
+    const untitled = await postFb({});
+    assert.strictEqual(untitled.status, 400);
+    assert.ok((await untitled.json()).fields.title);
+    const draft = await postFb({ is_published: false });
+    assert.strictEqual(draft.status, 201);
+    const draftId = (await draft.json()).id;
+    const patchDraft = async (body) => {
+      const res = await fetch(`${BASE}/api/admin/social/${draftId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
+        body: JSON.stringify(body),
+      });
+      return [res.status, (await res.json()).title];
+    };
+    try {
+      assert.strictEqual((await patchDraft({ is_published: true }))[0], 400);
+      assert.deepStrictEqual(await patchDraft({ position: 98 }), [200, null]);
+      assert.deepStrictEqual(await patchDraft({ title: ' Feria ', is_published: true }), [200, 'Feria']);
+      assert.strictEqual((await patchDraft({ title: '' }))[0], 400, 'no se vacía el título de un video publicado');
+      assert.deepStrictEqual(await patchDraft({ position: 97 }), [200, 'Feria']);
+    } finally {
+      await fetch(`${BASE}/api/admin/social/${draftId}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + directorToken } });
+    }
 
     // 8) Conflicto por URL duplicada.
     const dup = await fetch(`${BASE}/api/admin/social`, {

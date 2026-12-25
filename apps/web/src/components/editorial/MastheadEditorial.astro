@@ -1,9 +1,8 @@
 ---
-import { SECTIONS } from '../../lib/sections';
-import { seccionHref } from '../../lib/format';
 import { todayLabel, currentWeather } from '../../lib/weather';
 import NewsletterForm from '../NewsletterForm.astro';
 import CofreDivider from './CofreDivider.astro';
+import EditorialNav from './EditorialNav.astro';
 
 const today = todayLabel();
 const weather = await currentWeather();
@@ -12,7 +11,6 @@ const weather = await currentWeather();
   <span>{today}</span>
   <span class="weather desktop-only">
     {weather && <span>{weather}</span>}
-    <a href="/comunidad">COMUNIDAD</a>
     <NewsletterForm variant="popover" idPrefix="nl-top" />
   </span>
   <button class="menu-toggle mobile-only" data-menu-toggle aria-label="Abrir menú">
@@ -30,7 +28,4 @@ const weather = await currentWeather();
 
 <CofreDivider />
 
-<nav class="ed-nav">
-  {SECTIONS.map((s) => <a href={seccionHref(s)} data-section={s}>{s}</a>)}
-  <a href="/producciones" data-section="Producciones" style="color:var(--brand);font-weight:600;">Producciones</a>
-</nav>
+<EditorialNav strip />
