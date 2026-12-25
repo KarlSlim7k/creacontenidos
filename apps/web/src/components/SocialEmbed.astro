@@ -163,6 +163,8 @@ const noticeId = `aviso-video-${id}`;
     .social-embed__fallback { -webkit-line-clamp: 1; line-clamp: 1; }
   }
 
+  /* El reproductor de Drive mide 300px como mínimo: en menos se cortan sus controles. */
+  .social-embed[data-network="drive"]:has(iframe) { min-height: 300px; }
   .social-embed :global(iframe) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; min-height: 0 !important; border: 0; }
 
   .social-embed :global(.social-embed__error) { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 12px; font: 15px/1.4 var(--font-body); text-align: center; }
