@@ -15,8 +15,8 @@ import { isBeforeSinceDate, isLoggedOutUrl, toStartUrl } from './utils.js';
 // methods (crawlee's logger works; console does too).
 // `includeReels` es opt-in (default false): visita también <página>/reels/ por cada
 // cuenta, una navegación extra (~15s) por cuenta. RADAR (competidores, muchas cuentas)
-// no lo necesita y no debe pagar ese costo; lo usa el cron de ingesta de la página
-// propia (apps/api/src/lib/social-facebook-cron.js), que solo escanea 1 cuenta.
+// no lo necesita y no debe pagar ese costo. Hoy la API no lo pide: Producciones se
+// carga a mano. Sigue disponible para quien llame al servicio.
 // Una Configuration nueva por crawler = su propio MemoryStorage (Crawlee cachea el cliente
 // por instancia de Configuration), así el RequestQueue 'default' no se comparte entre
 // llamadas HTTP (ni se purga globalmente, que pisaría corridas concurrentes). Sin disco.

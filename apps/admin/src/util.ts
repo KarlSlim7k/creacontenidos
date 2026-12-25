@@ -161,3 +161,17 @@ export const navItemsAll: { id: Screen; label: string }[] = [
   { id: 'pipeline', label: 'Buenos días, Perote' },
   { id: 'configuracion', label: 'Configuración' },
 ];
+
+export const NETWORK_LABELS: Record<string, string> = {
+  drive: 'Google Drive', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram',
+};
+
+// Solo orienta al editor mientras escribe; quien valida es la API.
+export function detectNetwork(url: string): string {
+  if (/drive\.google\.com/i.test(url)) return 'drive';
+  if (/tiktok\.com/i.test(url)) return 'tiktok';
+  if (/youtu(\.be|be\.com)/i.test(url)) return 'youtube';
+  if (/facebook\.com|fb\.watch/i.test(url)) return 'facebook';
+  if (/instagram\.com/i.test(url)) return 'instagram';
+  return '';
+}

@@ -81,6 +81,7 @@ export interface SocialPost {
   title: string | null;
   author_name: string | null;
   thumbnail_url: string | null;
+  orientation: 'vertical' | 'horizontal' | null;
   created_at: string;
 }
 

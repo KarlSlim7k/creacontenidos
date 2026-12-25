@@ -85,6 +85,27 @@ async function main() {
     const patched = await patchRes.json();
     assert.strictEqual(patched.is_published, false);
 
+    // 7b) El borrador no es público, pero el panel sí lo previsualiza.
+    assert.strictEqual((await fetch(`${BASE}/api/public/social/${createdId}/embed`)).status, 404);
+    assert.strictEqual((await fetch(`${BASE}/api/admin/social/${createdId}/embed`)).status, 401);
+    const draftEmbed = await fetch(`${BASE}/api/admin/social/${createdId}/embed`, { headers: { Authorization: 'Bearer ' + directorToken } });
+    assert.strictEqual(draftEmbed.status, 200);
+    assert.match((await draftEmbed.json()).embed_html, /tiktok\.com\/embed/);
+
+    // 7c) Campos manuales: se guardan, se validan, y Tercer Tiempo filtra el feed público.
+    const patch = (body) => fetch(`${BASE}/api/admin/social/${createdId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
+      body: JSON.stringify(body),
+    });
+    assert.strictEqual((await patch({ orientation: 'diagonal' })).status, 400);
+    const tercerTiempo = async () => (await (await fetch(`${BASE}/api/public/social?tercer_tiempo=1&limit=50`)).json()).some((p) => p.id === createdId);
+    const edited = await (await patch({ title: 'Título manual', orientation: 'horizontal', is_published: true })).json();
+    assert.deepStrictEqual([edited.title, edited.orientation, edited.is_tercer_tiempo], ['Título manual', 'horizontal', false]);
+    assert.strictEqual(await tercerTiempo(), false);
+    await patch({ is_tercer_tiempo: true });
+    assert.strictEqual(await tercerTiempo(), true);
+
     // 8) Conflicto por URL duplicada.
     const dup = await fetch(`${BASE}/api/admin/social`, {
       method: 'POST',
@@ -103,7 +124,7 @@ async function main() {
     const embedAfter = await fetch(`${BASE}/api/public/social/` + createdId + '/embed');
     assert.strictEqual(embedAfter.status, 404);
 
-    console.log('\n✔ check-social pasó (10/10).');
+    console.log('\n✔ check-social pasó.');
   } finally {
     await stopApi(server);
     // Cleanup incondicional: si un assert falla entre el POST (paso 5) y el

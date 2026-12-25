@@ -1,4 +1,6 @@
 ---
+import { providerName } from '../lib/format';
+
 interface Props {
   id: string;
   network: string;
@@ -7,7 +9,7 @@ interface Props {
 }
 
 const { id, network, ratio = 'horizontal', className = '' } = Astro.props;
-const provider = ({ tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram' } as Record<string, string>)[network] || 'la red social';
+const provider = providerName(network);
 ---
 <div
   class:list={['social-embed', `social-embed--${ratio}`, className]}

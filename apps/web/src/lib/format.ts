@@ -35,3 +35,19 @@ export function seccionHref(name: string): string {
 export function fechaLarga(iso: string): string {
   return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
 }
+
+const VIDEO_PROVIDERS: Record<string, string> = {
+  drive: 'Google Drive', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram',
+};
+
+export function providerName(network: string): string {
+  return VIDEO_PROVIDERS[network] || network;
+}
+
+// Manda el formato que eligió el editor. Si no eligió, heurística por URL (no tenemos el
+// ancho/alto real): TikTok, Reels y Shorts son verticales; el resto, horizontal.
+export function videoRatio(post: { network: string; external_url: string; orientation: 'vertical' | 'horizontal' | null }): 'vertical' | 'horizontal' {
+  if (post.orientation) return post.orientation;
+  if (post.network === 'tiktok') return 'vertical';
+  return /\/(reel|reels|shorts)\//.test(post.external_url) ? 'vertical' : 'horizontal';
+}

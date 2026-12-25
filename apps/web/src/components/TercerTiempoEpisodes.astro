@@ -2,11 +2,11 @@
 import EmptyState from './EmptyState.astro';
 import SocialEmbed from './SocialEmbed.astro';
 import { creaApi, type SocialPost } from '../lib/api';
-import { timeAgo } from '../lib/format';
+import { timeAgo, videoRatio } from '../lib/format';
 
 let posts: SocialPost[] = [];
 try {
-  posts = await creaApi<SocialPost[]>('/api/public/social?network=facebook&limit=3');
+  posts = await creaApi<SocialPost[]>('/api/public/social?tercer_tiempo=1&limit=3');
 } catch {
   posts = [];
 }
@@ -21,7 +21,7 @@ try {
 ) : (
   posts.map((p) => (
     <article>
-      <SocialEmbed id={p.id} network={p.network} />
+      <SocialEmbed id={p.id} network={p.network} ratio={videoRatio(p)} />
       <p class="card-title" style="font-size:13px;margin-bottom:5px;"><a href={p.external_url} target="_blank" rel="noopener noreferrer">{p.title || 'Tercer Tiempo'}</a></p>
       <div style="font-size:11px;color:var(--text-mute);">{timeAgo(p.created_at)}</div>
     </article>
