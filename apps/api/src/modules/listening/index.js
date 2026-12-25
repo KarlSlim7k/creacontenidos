@@ -107,7 +107,7 @@ async function listActiveFacebookAccounts() {
 }
 
 // Escaneo completo (scrape, guardar, topics, salud de cuentas) para el botón de
-// RADAR y el cron (lib/social-facebook-cron.js, userId null).
+// RADAR y el cron (lib/competitor-facebook-cron.js, userId null).
 async function scanFacebookCompetitors(accounts, { userId = null, maxPostsPerAccount, sinceDate, signal, logger } = {}) {
   try {
     const items = await scrapeCompetitorPosts({

@@ -26,7 +26,7 @@ export function renderToastStack() {
   document.getElementById('toasts')!.innerHTML = renderToasts();
 }
 
-interface FocusSnapshot { key: string | null; start: number | null; end: number | null; scroll: number }
+interface FocusSnapshot { key: string | null; start: number | null; end: number | null; scroll: number; navScroll: number }
 
 // Cómo volver a encontrar el elemento enfocado después de que innerHTML lo destruyó.
 // El id solo existe en campos de formulario: los botones del panel no lo llevan, pero
@@ -53,12 +53,14 @@ function captureFocus(): FocusSnapshot {
   // selectionStart lanza InvalidStateError en input[type=email|number]: no todos
   // los tipos exponen selección, y ahí solo interesa recuperar el foco.
   try { start = el ? el.selectionStart : null; end = el ? el.selectionEnd : null; } catch { /* tipo sin selección */ }
-  return { key: el ? focusKeyOf(el) : null, start, end, scroll: content ? content.scrollTop : 0 };
+  return { key: el ? focusKeyOf(el) : null, start, end, scroll: content ? content.scrollTop : 0, navScroll: document.querySelector('.padmin-nav')?.scrollTop || 0 };
 }
 
 function restoreFocus(snap: FocusSnapshot) {
   const content = document.querySelector('.padmin-content');
   if (content && snap.scroll) content.scrollTop = snap.scroll;
+  const nav = document.querySelector('.padmin-nav');
+  if (nav && snap.navScroll) nav.scrollTop = snap.navScroll;
   if (!snap.key) return;
   const el = document.querySelector(snap.key) as HTMLInputElement | HTMLTextAreaElement | null;
   if (!el) return;

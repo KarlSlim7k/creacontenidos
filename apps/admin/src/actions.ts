@@ -3,13 +3,13 @@ import {
   state, setState, setData, adminApi, adminApiBlob, loadScreenData, mergeKey, setProposalsKey, isSoundMuted,
   loadRadarTopics, loadRadarSummary, loadRadarStats, loadRadarAnalysis, loadNewsletterCandidates, refreshCurrentScreen,
   type Screen, type ApiError, type EditorDraft, type Proposal, type Idea, type Client, type Lead, type Service,
-  type AdminUser, type SocialPost, type FbAccount, type CompetitorPost, type Topic, type DistLogEntry, type RadarSource,
+  type AdminUser, type SocialPost, type SocialDraft, type FbAccount, type CompetitorPost, type Topic, type DistLogEntry, type RadarSource,
   type NewsletterEvent, type NewsletterSettings, type NewsletterContent, type SiteMetrics, type QaResult, type TrustedDevice,
   type EditChatHunk, type MyProfile, type EditorialSettings, type TwoFaSetup, type EditorialAnalysis,
   type ContentRender, type RenderChannel, type ProposalVersion,
   writeEditorAutosave, clearEditorAutosave,
 } from './store';
-import { TABLE_PAGE_SIZE, safeHttpUrl } from './util';
+import { TABLE_PAGE_SIZE, safeHttpUrl, detectNetwork, NETWORK_LABELS } from './util';
 import { readEditorForm, buildNotaPreviewDoc } from './screens/editor';
 import { readNewsletterForm } from './screens/hermes';
 import { goTo, login, logout, verify2fa, loadNotifBadge, completeLogin, forgotPassword, resetPassword } from './auth';
@@ -351,16 +351,14 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     const newPos = dir === 'up' ? Math.max(0, post.position - 1) : post.position + 1;
     adminApi<SocialPost>('/api/admin/social/' + id, { method: 'PATCH', body: { position: newPos } })
       .then((updated) => {
-        const list = (state.data.socialPosts || []).map((p) => p.id === id ? Object.assign({}, p, updated) : p)
-          .sort((a, b) => (b.is_published ? 1 : 0) - (a.is_published ? 1 : 0) || a.position - b.position || (new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-        setData({ socialPosts: list });
+        upsertSocialPost(updated);
       })
       .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
   },
   'open-preview-social': (el) => {
     const id = Number(attr(el, 'data-id'));
     setState({ previewSocialId: id, previewSocialLoading: true, previewSocialEmbedHtml: null });
-    adminApi<{ embed_html: string | null; fallback?: { thumbnail_url?: string; external_url?: string } }>('/api/public/social/' + id + '/embed')
+    adminApi<{ embed_html: string | null; fallback?: { thumbnail_url?: string; external_url?: string } }>('/api/admin/social/' + id + '/embed')
       .then((res) => {
         setState({ previewSocialLoading: false, previewSocialEmbedHtml: res.embed_html || '' });
       })
@@ -733,27 +731,22 @@ const clickHandlers: Record<string, (el: Element) => void> = {
       })
       .catch((err: ApiError) => { setState({ generatingProposal: false, errorMsg: err.message }); });
   },
-  'open-social-form': () => openForm('social'),
-  'close-social-form': () => closeForm(),
+  'open-social-form': () => openSocialForm(null),
+  'open-edit-social': (el) => openSocialForm(Number(attr(el, 'data-id'))),
+  // Cancelar descarta; cerrar (×, Escape, clic fuera) conserva lo escrito.
+  'close-social-form': () => { forgetSocialDraft(); closeForm(); },
+  'dismiss-social-form': () => {
+    if (state.socialBusy) return;
+    const id = state.form?.editingId ?? null;
+    const saved = savedSocialDraft(id);
+    const changed = Object.entries(state.socialDraft).filter(([k, v]) => v !== saved[k as keyof SocialDraft]);
+    forgetSocialDraft();
+    if (changed.length) state.socialUnsaved[id ?? 'new'] = Object.fromEntries(changed);
+    closeForm();
+  },
   'toggle-social': (el) => submitToggleSocial(Number(attr(el, 'data-id')), attr(el, 'data-pub') === 'true'),
   'refetch-social': (el) => submitRefetchSocial(Number(attr(el, 'data-id'))),
   'delete-social': (el) => submitDeleteSocial(Number(attr(el, 'data-id'))),
-  'sync-facebook-social': () => {
-    setState({ socialSyncBusy: true, errorMsg: null });
-    adminApi<{ inserted: number; skipped: number; posts: SocialPost[] }>('/api/admin/social/sync-facebook', { method: 'POST', body: { limit: 15 } })
-      .then((res) => {
-        setData({ socialPosts: res.posts || state.data.socialPosts });
-        setState({
-          socialSyncBusy: false,
-          successMsg: res.inserted > 0
-            ? `Sincronización completada: ${res.inserted} video(s) nuevo(s) importado(s).`
-            : 'Sincronización completada: sin videos nuevos pendientes.',
-        });
-      })
-      .catch((err: ApiError) => {
-        setState({ socialSyncBusy: false, errorMsg: err.message });
-      });
-  },
   'delete-newsletter-event': (el) => {
     const evId = Number(attr(el, 'data-id'));
     adminApi('/api/newsletter/events/' + evId, { method: 'DELETE' })
@@ -909,6 +902,46 @@ export function submitToggleUser(id: number, active: boolean) {
       setData({ users: list });
     })
     .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
+}
+
+// Lo que el formulario muestra sin cambios del editor: el video guardado o un alta vacía.
+function savedSocialDraft(id: number | null): SocialDraft {
+  const post = (state.data.socialPosts || []).find((p) => p.id === id);
+  if (!post) return { url: '', title: '', orientation: '', tercerTiempo: false, published: true, position: '0' };
+  return {
+    url: post.external_url, title: post.title || '', orientation: post.orientation || '',
+    tercerTiempo: post.is_tercer_tiempo, published: post.is_published, position: String(post.position),
+  };
+}
+
+function openSocialForm(id: number | null) {
+  state.socialDraft = { ...savedSocialDraft(id), ...state.socialUnsaved[id ?? 'new'] };
+  openForm('social', id);
+  document.getElementById(id == null ? 'social-url' : 'social-title')?.focus();
+}
+
+function forgetSocialDraft() {
+  delete state.socialUnsaved[state.form?.editingId ?? 'new'];
+}
+
+function readSocialForm(): SocialDraft {
+  const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+  return {
+    url: field('social-url').value,
+    title: field('social-title').value,
+    orientation: field('social-orientation').value,
+    tercerTiempo: field('social-tercer-tiempo').checked,
+    published: field('social-published').checked,
+    position: field('social-position').value,
+  };
+}
+
+// Mismo orden que GET /api/admin/social, para que la fila quede donde estará al recargar.
+function upsertSocialPost(post: SocialPost) {
+  const prev = state.data.socialPosts || [];
+  const list = (prev.some((p) => p.id === post.id) ? prev.map((p) => p.id === post.id ? Object.assign({}, p, post) : p) : prev.concat([post]))
+    .sort((a, b) => (b.is_published ? 1 : 0) - (a.is_published ? 1 : 0) || a.position - b.position || (new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+  setData({ socialPosts: list });
 }
 
 export function submitToggleSocial(id: number, isPublished: boolean) {
@@ -1385,19 +1418,30 @@ export function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
   } else if (action === 'submit-social') {
     e.preventDefault();
-    const url = q('#social-url').value.trim();
-    const pos = parseInt(q('#social-position').value, 10);
-    if (!url) return;
-    setState({ socialBusy: true, formError: null });
-    adminApi<SocialPost>('/api/admin/social', { method: 'POST', body: {
-      external_url: url,
+    const d = state.socialDraft = readSocialForm();
+    const editingId = state.form?.editingId ?? null;
+    if (!d.url.trim()) return;
+    const pos = parseInt(d.position, 10);
+    const body: Record<string, unknown> = {
+      title: d.title.trim(),
+      orientation: d.orientation || null,
+      is_tercer_tiempo: d.tercerTiempo,
+      is_published: d.published,
       position: isNaN(pos) ? 0 : pos,
-    } }).then((created) => {
-      closeForm();
-      setData({ socialPosts: (state.data.socialPosts || []).concat([created]) });
-    }).catch((err: ApiError) => {
-      setState({ socialBusy: false, formError: (err.fields as Record<string, string> | undefined)?.external_url || err.message });
-    });
+    };
+    if (editingId == null) body.external_url = d.url.trim();
+    setState({ socialBusy: true, formError: null });
+    adminApi<SocialPost>('/api/admin/social' + (editingId == null ? '' : '/' + editingId), { method: editingId == null ? 'POST' : 'PATCH', body })
+      .then((saved) => {
+        forgetSocialDraft();
+        closeForm();
+        upsertSocialPost(saved);
+        setState({ successMsg: editingId != null ? 'Cambios guardados.' : saved.is_published ? 'Video publicado en /producciones.' : 'Video guardado como borrador.' });
+      })
+      .catch((err: ApiError) => {
+        setState({ socialBusy: false, formError: firstFieldError(err) });
+        document.getElementById(editingId == null ? 'social-url' : 'social-title')?.focus();
+      });
   }
 }
 
@@ -1422,17 +1466,15 @@ export function handleInput(e: Event) {
     setState({ produccionesSearch: state.produccionesSearch, produccionesPage: 0 });
     return;
   }
-  if (t && t.id === 'social-url') {
-    const val = (t as HTMLInputElement).value.trim();
-    const badgeEl = document.getElementById('social-detected-network');
-    if (badgeEl) {
-      let net = '';
-      if (/tiktok\.com/i.test(val)) net = 'TikTok';
-      else if (/youtu(\.be|be\.com)/i.test(val)) net = 'YouTube';
-      else if (/facebook\.com|fb\.watch/i.test(val)) net = 'Facebook';
-      else if (/instagram\.com/i.test(val)) net = 'Instagram';
-      badgeEl.textContent = net ? `Red detectada: ${net}` : '';
-      badgeEl.style.display = net ? 'inline-block' : 'none';
+  if (t && t.id && t.id.startsWith('social-')) {
+    // Sin setState, igual que el editor: el DOM ya tiene el valor bueno.
+    state.socialDraft = readSocialForm();
+    if (t.id === 'social-url') {
+      const net = detectNetwork(state.socialDraft.url);
+      const badgeEl = document.getElementById('social-detected-network');
+      if (badgeEl) { badgeEl.textContent = NETWORK_LABELS[net] || ''; badgeEl.hidden = !net; }
+      const hintEl = document.getElementById('social-drive-hint');
+      if (hintEl) hintEl.hidden = net !== 'drive';
     }
     return;
   }

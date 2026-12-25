@@ -43,9 +43,14 @@
   min-height: 100dvh;
 }
 .padmin#toasts { min-height: 0; }
-.padmin a { color: inherit; text-decoration: none; }
-.padmin p { margin: 0; }
-.padmin button { font: inherit; cursor: pointer; }
+/* :where() = especificidad mínima: son resets. Escritos como `.padmin button` y
+   `.padmin p` le ganaban a las clases (.padmin-btn-sm, .padmin-lede…): todos los
+   botones salían a 16px y ningún párrafo respetaba su margen. */
+:where(.padmin) a { color: inherit; text-decoration: none; }
+:where(.padmin) p { margin: 0; }
+:where(.padmin) button { font: inherit; cursor: pointer; }
+/* El preflight de Tailwind hace block a los svg: el icono caía encima de su texto. */
+:where(.padmin) :is(button, a, p, span, label) > svg { display: inline-block; }
 
 /* ---------- login ---------- */
 .padmin-login-screen {
@@ -68,6 +73,15 @@
 
 /* ---------- shell: sidebar + content ---------- */
 .padmin-shell { display: flex; min-height: 100vh; min-height: 100dvh; }
+/* Tres anchos en todo el panel:
+     >1180  barra lateral fija; solo el contenido hace scroll
+     ≤1180  la barra lateral pasa a barra superior con menú (tablet, ventana a media pantalla)
+     ≤900   las tablas pasan a tarjetas y las rejillas a 2 columnas
+     ≤640   teléfono */
+@media (min-width: 1181px) {
+  .padmin-shell { height: 100vh; height: 100dvh; }
+  .padmin-nav { min-height: 0; overflow-y: auto; }
+}
 /* Fuera de pantalla hasta recibir foco (no display:none, que lo sacaría del orden
    de tabulación y lo volvería inalcanzable). Primer tabulable de la página. */
 .padmin-skip-link {
@@ -85,7 +99,7 @@
 .padmin-sidebar-brand .name { font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--text); }
 .padmin-sidebar-brand .badge { font-size: var(--fs-label); color: var(--text-mute); border-left: 1px solid var(--line-soft); padding-left: 8px; }
 .padmin-nav { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; flex: 1; }
-.padmin-nav-item { padding: 9px 12px; border-radius: 6px; font-size: var(--fs-md); font-weight: 500; cursor: pointer; background: transparent; border: none; color: var(--text-2); text-align: left; }
+.padmin-nav-item { flex-shrink: 0; padding: 9px 12px; border-radius: 6px; font-size: var(--fs-md); font-weight: 500; cursor: pointer; background: transparent; border: none; color: var(--text-2); text-align: left; }
 .padmin-nav-item:hover:not(.active) { background: var(--bg-admin); }
 .padmin-nav-item.active { background: var(--brand-soft); color: var(--brand); }
 .padmin-account { padding: 14px 20px 0; border-top: 0.5px solid var(--line-soft); margin-top: 12px; position: relative; }
@@ -129,6 +143,8 @@
 .padmin-logout { font-size: var(--fs-xs); color: var(--accent-text); cursor: pointer; display: inline-block; padding: 10px 0; background: none; border: none; }
 
 .padmin-content { flex: 1; min-width: 0; overflow: auto; background: var(--bg-admin); padding: 28px 32px; }
+/* Monitor ancho: sin tope, el título y las acciones de una fila quedaban a un metro. */
+.padmin-content > div:not(.padmin-overlay) { max-width: 1600px; }
 .padmin-h1 { font-weight: 600; font-size: 22px; color: var(--text); margin: 0 0 6px; }
 .padmin-lede { font-size: var(--fs-md); color: var(--text-mute); margin: 0 0 22px; }
 
@@ -165,15 +181,15 @@
 .padmin-alert-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .padmin-alert .padmin-logout { margin-left: auto; padding: 0; }
 .padmin-stat-value { font-weight: 700; font-size: 26px; color: var(--text); margin: 0; }
-.padmin-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 0.5px solid var(--line-soft); }
+.padmin-row { display: flex; gap: 4px 12px; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 0.5px solid var(--line-soft); }
 .padmin-row:last-child { border-bottom: none; }
 .padmin-row.clickable { cursor: pointer; }
 .padmin-row-title { font-size: var(--fs-md); font-weight: 500; color: var(--text); margin: 0 0 2px; overflow-wrap: anywhere; }
 /* Título de fila que es el disparador real de la acción (ver pickerRow del editor). */
 .padmin-row-title-btn { display: block; width: 100%; text-align: left; background: none; border: none; padding: 0; font-family: inherit; cursor: pointer; }
 .padmin-row-meta { font-size: var(--fs-xs); color: var(--text-mute); margin: 0; overflow-wrap: anywhere; }
-.padmin-badge { font-size: var(--fs-label); font-weight: 600; padding: 4px 8px; border-radius: 4px; display: inline-block; width: fit-content; }
-.padmin-chip { font-size: var(--fs-xs); font-weight: 500; padding: 6px 12px; border-radius: 20px; cursor: pointer; border: 1px solid var(--line-soft); background: var(--surface); color: var(--text); }
+.padmin-badge { font-size: var(--fs-label); font-weight: 600; padding: 4px 8px; border-radius: 4px; display: inline-block; width: fit-content; white-space: nowrap; flex-shrink: 0; }
+.padmin-chip { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; padding: 6px 12px; border-radius: 20px; cursor: pointer; border: 1px solid var(--line-soft); background: var(--surface); color: var(--text); }
 .padmin-chip.active { background: var(--brand); color: #fff; border-color: var(--brand); }
 .padmin-chip.active-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
 .padmin-section-title { font-size: var(--fs-sm); font-weight: 600; color: var(--text); margin: 0 0 12px; }
@@ -195,7 +211,7 @@
 .padmin-btn-brand { background: var(--brand); color: #fff; }
 .padmin-btn-danger { background: var(--danger); color: #fff; }
 .padmin-btn-danger-outline { border: 0.5px solid var(--line-soft); color: var(--danger); background: var(--surface); }
-.padmin-btn-sm { font-size: var(--fs-xs); font-weight: 600; padding: 7px 10px; border-radius: 6px; cursor: pointer; border: none; }
+.padmin-btn-sm { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
 /* Target táctil: el tamaño anterior (~22px) quedaba por debajo del mínimo de
    WCAG 2.5.8 y era difícil de acertar con el pulgar — y estos botones borran cosas.
    32px en escritorio para no romper la densidad de las tablas; 44px en teléfono,
@@ -257,7 +273,7 @@
 .padmin-idea-cat { font-size: var(--fs-label); font-weight: 600; color: var(--brand); background: var(--brand-soft); display: inline-block; padding: 3px 7px; border-radius: 4px; letter-spacing: 0.06em; margin: 0 0 8px; }
 .padmin-idea-title { font-size: var(--fs-md); font-weight: 500; color: var(--text); margin: 0 0 10px; line-height: 1.35; }
 .padmin-idea-foot { display: flex; justify-content: space-between; align-items: center; }
-.padmin-idea-score { font-size: var(--fs-xs); color: var(--text-mute); }
+.padmin-idea-score { white-space: nowrap; font-size: var(--fs-xs); color: var(--text-mute); }
 .padmin-idea-avatar { width: 20px; height: 20px; border-radius: 50%; background: var(--line-soft); display: flex; align-items: center; justify-content: center; font-size: var(--fs-label); font-weight: 600; color: var(--text); }
 
 @media (max-width: 900px) {
@@ -287,27 +303,27 @@
 .padmin-table-row > * { min-width: 0; overflow-wrap: anywhere; }
 /* Plantillas de columnas compartidas head/row — el min-width fuerza scroll horizontal
    dentro de .padmin-card (overflow-x:auto) en móvil en vez de aplastar las columnas. */
-/* Tema | Fuente | Interés | Confianza | Verificación | Acciones */
-.padmin-cols-radar { grid-template-columns: minmax(160px, 1.6fr) 100px 70px 92px 132px 110px; min-width: 720px; }
-.padmin-cols-social { grid-template-columns: 50px 100px 1fr 90px 90px 130px; min-width: 640px; }
+/* Selección | Tema | Fuente | Interés | Confianza | Score | Verificación | Acciones */
+.padmin-cols-radar { grid-template-columns: 24px minmax(160px, 1.6fr) 96px 60px 88px 78px 126px 112px; min-width: 800px; }
+.padmin-cols-social { grid-template-columns: 50px 110px minmax(160px, 1fr) 100px 90px 180px; min-width: 760px; }
+@media (min-width: 1280px) { .padmin-cols-social { grid-template-columns: 50px 116px minmax(160px, 1fr) 100px 90px 280px; } }
 .padmin-cols-users { grid-template-columns: 1fr 1fr 90px 210px; min-width: 620px; }
 .padmin-cols-permisos { grid-template-columns: 2fr 70px 90px 80px 90px; min-width: 560px; }
 .padmin-cols-services { grid-template-columns: 2fr 1fr 90px 130px; min-width: 540px; }
-.padmin-cols-leads { grid-template-columns: 80px 1fr 110px 2fr 100px 170px; min-width: 760px; }
+.padmin-cols-leads { grid-template-columns: 70px 1fr 100px 2fr 90px 200px; min-width: 790px; }
 .padmin-cols-competencia { grid-template-columns: 140px 2fr 90px 110px 90px 140px; min-width: 760px; }
 /* Dominio | Etiqueta | Confianza | Activa | Salud | Notas | Acciones */
 .padmin-cols-fuentes { grid-template-columns: 1.1fr 1.3fr 80px 80px 120px 1fr 100px; min-width: 720px; }
 /* Medio | Cuenta | Activa | Salud | Acciones (Cuentas FB, Configuración) */
 .padmin-cols-fb-accounts { grid-template-columns: 1.6fr 1.6fr 90px 130px 150px; min-width: 700px; }
 
-/* En teléfono las plantillas de arriba obligaban a scroll horizontal (min-width de
+/* Bajo 900px las plantillas de arriba obligaban a scroll horizontal (min-width de
    540-760px contra una pantalla de ~360px): se leía una columna a la vez y las
    acciones quedaban fuera de vista. Cada fila pasa a ser una tarjeta apilada y se
    ocultan los encabezados, que sin sus columnas ya no alinean con nada. Es CSS puro:
    ninguna pantalla necesita saber que existe este modo.
-   ponytail: sin data-label por celda — el contenido ya se explica solo (título,
-   badge de estado, botones). Si alguna tabla queda ambigua, ahí sí toca etiquetarla. */
-@media (max-width: 640px) {
+   data-label solo donde el dato no se explica sin su encabezado (un número suelto). */
+@media (max-width: 900px) {
   .padmin-table-head { display: none; }
   .padmin-table-row {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
@@ -316,6 +332,14 @@
   /* El primer hijo es la celda identificadora (título, nombre, dominio): ocupa
      su propia línea para que la fila se lea como tarjeta y no como sopa de chips. */
   .padmin-table-row > *:first-child { flex: 1 0 100%; }
+  /* Con miniatura o casilla delante, la línea propia la comparten con el título. */
+  .padmin-cols-social > *:first-child, .padmin-cols-radar > *:first-child { flex: 0 0 auto; }
+  .padmin-cols-social > *, .padmin-cols-radar > * { order: 1; }
+  .padmin-cols-social > *:first-child, .padmin-cols-radar > *:first-child,
+  .padmin-cols-social > .padmin-cell-main, .padmin-cols-radar > .padmin-cell-main { order: 0; }
+  .padmin-table-row > .padmin-cell-main { flex: 1 1 calc(100% - 64px); }
+  .padmin-table-row > *:last-child:not(:first-child) { margin-left: auto; }
+  .padmin-table-row > [data-label]::before { content: attr(data-label) ' '; font-size: var(--fs-xs); font-weight: 400; color: var(--text-mute); }
 }
 
 /* ---------- radar (temas/competencia/fuentes) ---------- */
@@ -375,23 +399,48 @@
 .padmin-chat-hunk-old { font-size: var(--fs-sm); color: var(--danger); text-decoration: line-through; margin: 0 0 4px; }
 .padmin-chat-hunk-new { font-size: var(--fs-sm); color: var(--brand); margin: 0; }
 
-/* Botón hamburguesa: solo existe en móvil. */
+/* Ventana baja (laptop de 768px con pestañas y barra): que quepa el menú entero. */
+@media (min-width: 1181px) and (max-height: 760px) {
+  .padmin-sidebar { padding: 12px 0; }
+  .padmin-sidebar-brand { padding-bottom: 10px; }
+  .padmin-nav { gap: 0; }
+  .padmin-nav .padmin-nav-item { padding: 5px 12px; }
+}
+
+/* Botón hamburguesa: solo existe cuando la barra lateral es barra superior. */
 .padmin-menu-toggle { display: none; background: none; border: none; cursor: pointer; color: var(--text-2); padding: 6px; border-radius: 6px; margin-left: auto; }
 .padmin-menu-toggle:hover { background: var(--bg-soft); }
 
-@media (max-width: 640px) {
+@media (max-width: 1180px) {
   .padmin-shell { flex-direction: column; }
   /* Barra superior: marca + hamburguesa. Nav y cuenta ocultos hasta abrir el menú. */
-  .padmin-sidebar { width: 100%; padding: 10px 12px; }
+  .padmin-sidebar {
+    width: 100%; padding: calc(8px + env(safe-area-inset-top, 0px)) 24px 8px; border-right: none; border-bottom: 0.5px solid var(--line-soft);
+    position: sticky; top: 0; z-index: 100; max-height: 100vh; max-height: 100dvh; overflow-y: auto;
+  }
   .padmin-sidebar-brand { padding: 0; }
   .padmin-menu-toggle { display: flex; align-items: center; }
   .padmin-nav, .padmin-account { display: none; }
-  .padmin-sidebar.nav-open .padmin-nav { display: flex; flex-direction: column; padding: 10px 0 4px; }
+  .padmin-sidebar.nav-open .padmin-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); flex: none; padding: 10px 0 4px; }
+  .padmin-nav-item { font-size: var(--fs-lg); padding: 11px 12px; }
+  /* fixed: la barra tiene scroll propio y recortaría el panel. */
+  .padmin-notif-panel { position: fixed; left: auto; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); }
   .padmin-sidebar.nav-open .padmin-account { display: block; border-top: 0.5px solid var(--line-soft); margin-top: 8px; padding: 12px 4px 0; }
+  .padmin-content { padding: 24px; }
+}
+
+@media (max-width: 640px) {
+  .padmin-sidebar { padding-left: 12px; padding-right: 12px; }
   .padmin-content { padding: 20px 16px; }
   .padmin-editor-grid2 { grid-template-columns: 1fr; }
   /* safe-area: el home indicator del iPhone tapaba el toast más bajo. */
   .padmin-toast-stack { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 16px; max-width: none; }
+  .padmin-hermes-row { padding-left: 12px; padding-right: 12px; }
+  .padmin-pipeline-block-header { flex-wrap: wrap; }
+}
+
+/* Dedo, no ancho: una tablet grande también se toca. */
+@media (pointer: coarse), (max-width: 640px) {
   /* iOS Safari hace auto-zoom al enfocar inputs < 16px; subir la fuente en
      móvil lo evita sin bloquear el pinch-zoom (accesibilidad). */
   .padmin-field input, .padmin-field textarea, .padmin-field select,
@@ -402,8 +451,7 @@
      reventarían las filas de filtros de RADAR; subir si hay quejas de usabilidad. */
   .padmin-icon-btn { min-width: 44px; min-height: 44px; padding: 6px 8px; }
   .padmin-chip, .padmin-tab { padding: 8px 14px; }
-  .padmin-btn-sm { padding: 9px 12px; }
-  .padmin-hermes-row { padding-left: 12px; padding-right: 12px; }
+  .padmin-btn-sm { font-size: var(--fs-md); padding: 9px 12px; }
 }
 
 /* ---------- proposals ---------- */
@@ -433,14 +481,14 @@
 /* ---------- modal / drawer ---------- */
 .padmin-overlay { position: fixed; inset: 0; z-index: 200; }
 .padmin-overlay-bg { position: absolute; inset: 0; background: rgba(31,42,34,0.35); }
-.padmin-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 420px; max-width: calc(100vw - 32px); background: var(--surface); border-radius: 10px; padding: 24px; box-shadow: 0 12px 32px rgba(0,0,0,0.18); }
+.padmin-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 420px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface); border-radius: 10px; padding: 24px; box-shadow: 0 12px 32px rgba(0,0,0,0.18); }
 .padmin-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 420px; max-width: 100vw; background: var(--surface); box-shadow: -8px 0 24px rgba(0,0,0,0.14); padding: 28px 28px 32px; overflow: auto; }
 .padmin-drawer-eyebrow { font-size: var(--fs-label); font-weight: 600; color: var(--mute-2); letter-spacing: 0.06em; margin: 0; }
 .padmin-drawer-close { cursor: pointer; font-size: var(--fs-md); color: var(--text-mute); background: none; border: none; padding: 0; }
 .padmin-drawer-section-title { font-size: var(--fs-xs); font-weight: 600; color: var(--text); letter-spacing: 0.06em; margin: 0 0 8px; }
 .padmin-drawer-section-body { font-size: var(--fs-md); color: var(--text-2); line-height: 1.5; margin: 0 0 20px; }
 @media (max-width: 640px) {
-  .padmin-modal { top: 16px; transform: translateX(-50%); max-height: calc(100dvh - 32px); overflow: auto; padding: 20px; }
+  .padmin-modal { top: 16px; transform: translateX(-50%); padding: 20px; }
   .padmin-drawer { width: 100%; padding: 20px 16px 28px; }
 }
 
@@ -459,7 +507,6 @@
 .padmin-pipeline-metric-label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-mute); letter-spacing: 0.05em; text-transform: uppercase; }
 .padmin-pipeline-metric-value { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
 @media (max-width: 900px) { .padmin-pipeline-metrics-bar { grid-template-columns: repeat(2, minmax(0,1fr)); } }
-@media (max-width: 640px) { .padmin-pipeline-metrics-bar { grid-template-columns: 1fr; } }
 
 .padmin-pipeline-steps-wrap { display: flex; flex-direction: column; }
 .padmin-pipeline-step { display: flex; gap: 16px; }
@@ -488,8 +535,8 @@
 .padmin-denied-icon { width: 52px; height: 52px; border-radius: 50%; background: #F0DEDA; color: var(--danger); display: flex; align-items: center; justify-content: center; margin: 0 auto 18px; }
 
 /* ---------- config ---------- */
-.padmin-tabs { display: flex; gap: 6px; margin-bottom: 20px; overflow-x: auto; }
-.padmin-tab { font-size: var(--fs-sm); font-weight: 600; padding: 8px 16px; border-radius: 20px; cursor: pointer; border: 1px solid var(--line-soft); background: var(--surface); color: var(--text); }
+.padmin-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.padmin-tab { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; padding: 8px 16px; border-radius: 20px; cursor: pointer; border: 1px solid var(--line-soft); background: var(--surface); color: var(--text); }
 .padmin-tab.active { background: var(--brand); color: #fff; }
 .padmin-integraciones-grid { display: grid; grid-template-columns: repeat(2, minmax(0,320px)); gap: 14px; }
 @media (max-width: 640px) { .padmin-integraciones-grid { grid-template-columns: 1fr; } }

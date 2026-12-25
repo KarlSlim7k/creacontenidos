@@ -46,8 +46,8 @@ async function tick() {
 }
 
 function startSocialYoutubeCron() {
-  // Mismo horario que el resto de los crons de Producciones, con 5 min de offset
-  // para no pegarle a la DB al mismo tiempo que social-facebook-cron.js.
+  // Mismo horario que los crons de RADAR, con 5 min de offset
+  // para no pegarle a la DB al mismo tiempo que competitor-facebook-cron.js.
   cron.schedule('5 */6 * * *', () => { tick().catch(() => { /* ya logueado dentro de tick */ }); }, { timezone: TIMEZONE });
 }
 

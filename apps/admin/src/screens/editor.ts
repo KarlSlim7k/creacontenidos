@@ -28,7 +28,7 @@ function pickerRow(p: Proposal, editable: boolean): string {
     : `<p class="padmin-row-title">${esc(p.title)}</p>`;
   return `<div class="padmin-row${editable ? ` clickable" data-action="open-editor" data-id="${p.id}"` : '"'} style="gap:12px;">
     ${thumb}
-    <div style="flex:1;min-width:0;">
+    <div style="flex:1 1 200px;min-width:0;">
       ${title}
       <p class="padmin-row-meta">${esc(meta)}${p.dek ? ' — ' + esc(String(p.dek).slice(0, 90)) : ''}</p>
     </div>

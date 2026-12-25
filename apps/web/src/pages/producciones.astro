@@ -3,28 +3,19 @@ import EditorialLayout from '../layouts/EditorialLayout.astro';
 import EmptyState from '../components/EmptyState.astro';
 import SocialEmbed from '../components/SocialEmbed.astro';
 import { creaApiOrFail, type SocialPost } from '../lib/api';
+import { providerName, videoRatio } from '../lib/format';
 
 const { data: posts, failed } = await creaApiOrFail<SocialPost[]>('/api/public/social?limit=24', []);
-
-// TikTok siempre es vertical (9:16). Reels/Shorts también. El resto (video normal de
-// YouTube/Facebook) es horizontal. No tenemos ancho/alto real del video (oEmbed de
-// Facebook/Instagram no está disponible sin token), así que esto es una heurística por
-// patrón de URL, no una medición exacta.
-function inferRatio(network: string, url: string): 'vertical' | 'horizontal' {
-  if (network === 'tiktok') return 'vertical';
-  if (/\/(reel|reels|shorts)\//.test(url)) return 'vertical';
-  return 'horizontal';
-}
 ---
 <EditorialLayout
   title="Producciones CREA"
-  description="Videos y producciones de CREA Contenidos en redes sociales. Mira lo que la redacción de Perote comparte en TikTok y YouTube."
+  description="Videos y producciones de CREA Contenidos: programas, reportajes y clips de la redacción de Perote."
   noJsWarning="CREA Contenidos necesita JavaScript para mostrar el contenido. Actívalo para ver las producciones."
 >
   <main class="container" style="padding-top:32px;padding-bottom:8px;">
     <div class="eyebrow" style="margin-bottom:8px;">PRODUCCIONES CREA</div>
-    <h1 style="font-size:32px;margin:0 0 10px;max-width:560px;">Lo que la redacción de Perote comparte en redes</h1>
-    <p class="card-dek" style="font-size:14px;line-height:1.6;margin:0 0 28px;max-width:560px;">Videos y clips curados por el equipo CREA en TikTok, YouTube, Facebook e Instagram.</p>
+    <h1 style="font-size:32px;margin:0 0 10px;max-width:560px;">Los videos de la redacción de Perote</h1>
+    <p class="card-dek" style="font-size:14px;line-height:1.6;margin:0 0 28px;max-width:560px;">Programas, videos y clips del equipo CREA.</p>
   </main>
 
   <div class="container" style="padding-bottom:40px;">
@@ -36,11 +27,11 @@ function inferRatio(network: string, url: string): 'vertical' | 'horizontal' {
       <div class="prod-grid">
         {posts.map((p) => (
           <article class="prod-card">
-            <SocialEmbed id={p.id} network={p.network} ratio={inferRatio(p.network, p.external_url)} />
+            <SocialEmbed id={p.id} network={p.network} ratio={videoRatio(p)} />
             <div class="prod-meta">
-              <p class="prod-author">{p.author_name || '@' + p.network}</p>
-              <p class="prod-title">{p.title || p.external_url}</p>
-              <a class="prod-cta" href={p.external_url} target="_blank" rel="noopener noreferrer">Ver en {p.network} &rarr;</a>
+              <p class="prod-author">{p.author_name || 'CREA Contenidos'}</p>
+              <p class="prod-title">{p.title || 'Producción CREA'}</p>
+              <a class="prod-cta" href={p.external_url} target="_blank" rel="noopener noreferrer">Ver en {providerName(p.network)} &rarr;</a>
             </div>
           </article>
         ))}

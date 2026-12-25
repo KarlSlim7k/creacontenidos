@@ -149,17 +149,30 @@ export type RoleModules = Record<string, string[]>;
 
 export interface SocialPost {
   id: number;
-  network: 'tiktok' | 'youtube' | 'facebook' | 'instagram';
+  network: 'tiktok' | 'youtube' | 'facebook' | 'instagram' | 'drive';
   external_url: string;
   title: string | null;
   author_name: string | null;
   thumbnail_url: string | null;
   is_published: boolean;
   position: number;
+  orientation: 'vertical' | 'horizontal' | null;
+  is_tercer_tiempo: boolean;
   created_at: string;
   updated_at: string;
   fetched_at: string | null;
   created_by_name: string | null;
+}
+
+// Lo escrito en el formulario de Producciones. Vive aquí y no solo en el DOM porque
+// cualquier setState repinta #app (ver scheduleAutosave en actions.ts).
+export interface SocialDraft {
+  url: string;
+  title: string;
+  orientation: string;
+  tercerTiempo: boolean;
+  published: boolean;
+  position: string;
 }
 
 export interface ActivityEntry {
@@ -636,8 +649,10 @@ export interface State {
   form: { kind: 'user' | 'service' | 'fbAccount' | 'client' | 'social'; editingId: number | null } | null;
   formError: string | null;
   socialBusy: boolean;
-  /** Estado de sincronización manual de videos de Facebook */
-  socialSyncBusy: boolean;
+  socialDraft: SocialDraft;
+  /** Lo escrito al cerrar el panel sin guardar, por id de video ('new' = alta). Solo los
+   *  campos cambiados: si la fila se publicó o movió entre tanto, no se pisa eso. */
+  socialUnsaved: Record<string, Partial<SocialDraft>>;
   newsletterContent: NewsletterContent | null;
   newsletterBusy: boolean;
   newsletterSending: boolean;
@@ -735,7 +750,9 @@ export function initialState(): State {
   selectedRadarId: null,
   radarAnalysisByTopic: {}, radarAnalysisBusy: null,
   configTab: 'usuarios', showNotifications: false,
-  form: null, formError: null, socialBusy: false, socialSyncBusy: false,
+  form: null, formError: null, socialBusy: false,
+  socialDraft: { url: '', title: '', orientation: '', tercerTiempo: false, published: true, position: '0' },
+  socialUnsaved: {},
   newsletterContent: null, newsletterBusy: false, newsletterSending: false, newsletterSaving: false,
   newsletterPreview: null, newsletterPreviewDevice: 'desktop', newsletterSubscriberCount: null,
   newsletterAudioBusy: false, newsletterAudioUrl: null,

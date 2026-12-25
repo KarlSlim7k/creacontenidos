@@ -22,7 +22,7 @@ const signalsRouter = require('./modules/signals');
 const studioRouter = require('./modules/studio');
 const { startNewsletterCron } = require('./lib/newsletter-cron');
 const { startListeningCron } = require('./lib/listening-cron');
-const { startSocialFacebookCron } = require('./lib/social-facebook-cron');
+const { startCompetitorFacebookCron } = require('./lib/competitor-facebook-cron');
 const { startSocialYoutubeCron } = require('./lib/social-youtube-cron');
 const { startTelegramReviewCron } = require('./lib/telegram-review-cron');
 const { SECTIONS } = require('./lib/sections');
@@ -67,7 +67,7 @@ app.use(helmet({
       'connect-src': ["'self'", 'https://api.open-meteo.com'],
       'img-src': ["'self'", 'data:', 'https:'], // miniaturas oEmbed vienen de CDNs variables
       'media-src': ["'self'", 'blob:'], // preview de audio/video subido en el pipeline usa blob: URLs
-      'frame-src': ['https://www.tiktok.com', 'https://www.youtube.com', 'https://www.facebook.com'],
+      'frame-src': ['https://www.tiktok.com', 'https://www.youtube.com', 'https://www.facebook.com', 'https://drive.google.com'],
       'script-src': [
         "'self'",
         'https://static.cloudflareinsights.com', // beacon de Cloudflare Web Analytics
@@ -168,7 +168,7 @@ async function main() {
 
   startNewsletterCron();
   startListeningCron();
-  startSocialFacebookCron();
+  startCompetitorFacebookCron();
   startSocialYoutubeCron();
   startTelegramReviewCron();
 }
