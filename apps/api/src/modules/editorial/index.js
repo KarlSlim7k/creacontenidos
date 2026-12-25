@@ -249,7 +249,8 @@ router.patch('/proposals/:id/draft', requireAuth, async (req, res, next) => {
     // del panel — best-effort, nunca tumba el guardado real. El autosave del
     // navegador (recarga accidental) es solo local y no pasa por aquí.
     if (req.body.body !== undefined) {
-      pool.query(
+      // Se espera: el panel relee el historial en cuanto recibe la respuesta.
+      await pool.query(
         'INSERT INTO content_proposal_versions (proposal_id, source, title, body, created_by) VALUES ($1, $2, $3, $4, $5)',
         [req.params.id, 'human_save', rows[0].title, rows[0].body, req.user.id]
       ).catch(() => {});
