@@ -87,6 +87,8 @@ async function generateTopicsFromFacebookPosts(posts, userId) {
       {
         ...topic,
         title,
+        // Sin análisis no es "riesgo" (lo que daría confidence 0), solo una señal.
+        ...(topic.title ? {} : { verification_status: 'signal' }),
         // Sin análisis de IA la ficha no queda vacía: quién publicó y cuándo.
         antecedentes: topic.antecedentes || `Publicación de ${post.source_account || 'Facebook'}${post.post_date ? ` del ${new Date(post.post_date).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City' })}` : ''}. Sin análisis de IA.`,
         evidence,
