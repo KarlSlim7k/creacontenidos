@@ -11,8 +11,9 @@ import {
 } from './store';
 import { TABLE_PAGE_SIZE, safeHttpUrl, detectNetwork, NETWORK_LABELS } from './util';
 import { readEditorForm, buildNotaPreviewDoc } from './screens/editor';
-import { readNewsletterForm } from './screens/hermes';
+import { readNewsletterForm, keepNewsletterEdits } from './screens/hermes';
 import { goTo, login, logout, verify2fa, loadNotifBadge, completeLogin, forgotPassword, resetPassword } from './auth';
+import { hashFor } from './hash-router';
 import { promptPwaInstall, enablePushNotifications, disablePushNotifications } from './pwa';
 
 // ---------- lectura de formularios inline ----------
@@ -78,10 +79,19 @@ function buildNewsletterSelectionPayload(): { selection: { topic_id: number; sec
   };
 }
 
+// Lo que llega del servidor reemplaza el boletín entero: las ediciones en pantalla se
+// descartan antes del repintado, que si no devolvería las de campos que no cambiaron.
+function discardNewsletterEdits() {
+  document.querySelectorAll<HTMLInputElement>('[id^="nl-"]').forEach((el) => { el.value = el.defaultValue; });
+}
+
 function generateNewsletter() {
   setState({ newsletterBusy: true, errorMsg: null });
   adminApi<NewsletterContent>('/api/newsletter/generate', { method: 'POST', body: buildNewsletterSelectionPayload() })
-    .then((content) => { setState({ newsletterBusy: false, newsletterContent: content, newsletterPreview: null, newsletterAudioUrl: null }); })
+    .then((content) => {
+      discardNewsletterEdits();
+      setState({ newsletterBusy: false, newsletterContent: content, newsletterPreview: null, newsletterAudioUrl: null });
+    })
     .catch((err: ApiError) => { setState({ newsletterBusy: false, errorMsg: err.message }); });
 }
 
@@ -129,13 +139,16 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   // autoriza nada (two_factor_enabled sigue false) — el próximo /2fa/setup lo pisa.
   'cancel-2fa-setup': () => setState({ twoFaSetup: null, errorMsg: null }),
   'dismiss-2fa-backup-codes': () => setState({ twoFaBackupCodes: null }),
-  'goto': (el) => goTo(attr(el, 'data-id') as Screen, el.getAttribute('data-pid') ? Number(el.getAttribute('data-pid')) : null),
+  'goto': (el) => goTo(attr(el, 'data-id') as Screen, el.getAttribute('data-pid') ? Number(el.getAttribute('data-pid')) : null, attr(el, 'data-tab')),
   'open-editor': (el) => goTo('editor', Number(attr(el, 'data-id'))),
-  'close-editor': () => setState({
-    editorProposalId: null, editorDraft: null,
-    editChatMessages: [], editChatPending: [], editChatModel: null, editChatProvider: null,
-    editChatUsesLeft: null, editChatError: null,
-  }),
+  'close-editor': () => {
+    setState({
+      editorProposalId: null, editorDraft: null,
+      editChatMessages: [], editChatPending: [], editChatModel: null, editChatProvider: null,
+      editChatUsesLeft: null, editChatError: null,
+    });
+    location.hash = hashFor('editor');
+  },
   'toggle-notifications': () => {
     const opening = !state.showNotifications;
     setState({ showNotifications: opening });
@@ -149,6 +162,7 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     setState({ successMsg: 'Notificaciones limpiadas.' });
   },
   'refresh-screen': () => {
+    keepNewsletterEdits(); // la recarga saca el boletín de pantalla un momento
     refreshCurrentScreen();
     loadNotifBadge(true);
   },
@@ -161,16 +175,18 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     if (el.getAttribute('data-kind') === 'error') setState({ errorMsg: null });
     else setState({ successMsg: null });
   },
-  'set-radar-source': (el) => { setState({ radarSource: attr(el, 'data-value'), radarPage: 0 }); loadRadarTopics(true); },
-  'set-radar-status': (el) => { setState({ radarStatus: attr(el, 'data-value'), radarPage: 0 }); loadRadarTopics(true); },
-  'set-radar-verification': (el) => { setState({ radarVerification: attr(el, 'data-value'), radarPage: 0 }); loadRadarTopics(true); },
-  'set-radar-confidence': (el) => { setState({ radarConfidenceFilter: attr(el, 'data-value'), radarPage: 0 }); },
-  'clear-radar-search': () => { setState({ radarSearch: '', radarPage: 0 }); },
+  // Cambiar un filtro vacía la selección: el lote no debe tocar temas que ya no se ven.
+  'set-radar-status': (el) => { setState({ radarStatus: attr(el, 'data-value'), radarPage: 0, radarSelectedTopicIds: [] }); loadRadarTopics(true); },
+  'set-radar-verification': (el) => { setState({ radarVerification: attr(el, 'data-value'), radarPage: 0, radarSelectedTopicIds: [] }); loadRadarTopics(true); },
+  'set-radar-confidence': (el) => { setState({ radarConfidenceFilter: attr(el, 'data-value'), radarPage: 0, radarSelectedTopicIds: [] }); },
+  'clear-radar-search': () => { setState({ radarSearch: '', radarPage: 0, radarSelectedTopicIds: [] }); },
   'set-radar-competitor-sort': (el) => { setState({ radarCompetitorSort: attr(el, 'data-value') as 'fecha' | 'engagement', radarPage: 0 }); },
   'toggle-radar-select-all': (el) => {
     const checked = (el as HTMLInputElement).checked;
-    const topics = state.data.topics || [];
-    setState({ radarSelectedTopicIds: checked ? topics.map((t: Topic) => t.id) : [] });
+    // Solo las filas de la página visible; lo marcado en otras páginas se conserva.
+    const visible = Array.from(document.querySelectorAll('[data-action="toggle-radar-topic-select"]'), (box) => Number(attr(box, 'data-id')));
+    const others = state.radarSelectedTopicIds.filter((id) => !visible.includes(id));
+    setState({ radarSelectedTopicIds: checked ? others.concat(visible) : others });
   },
   'toggle-radar-topic-select': (el) => {
     const id = Number(attr(el, 'data-id'));
@@ -228,69 +244,6 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     if (topicInput) topicInput.value = attr(el, 'data-topic');
     if (categorySelect) categorySelect.value = attr(el, 'data-category');
   },
-  'run-radar-manual': () => {
-    const topic = (document.getElementById('rm-topic') as HTMLInputElement | null)?.value.trim() || '';
-    if (!topic) {
-      setState({ errorMsg: 'Por favor ingresa un tema o palabra clave para realizar el radar manual.' });
-      return;
-    }
-    const zone = (document.getElementById('rm-zone') as HTMLSelectElement | null)?.value || 'Perote, Veracruz';
-    const cat = (document.getElementById('rm-category') as HTMLSelectElement | null)?.value || 'general';
-    const tf = (document.getElementById('rm-timeframe') as HTMLSelectElement | null)?.value || '24h';
-    const specificSources = (document.getElementById('rm-sources') as HTMLInputElement | null)?.value.trim() || '';
-
-    // Armar query contextualizado para Perplexity
-    let queryParts = [`noticias, sucesos y novedades sobre "${topic}"`];
-
-    if (cat !== 'general') {
-      const catLabels: Record<string, string> = {
-        seguridad: 'en materia de seguridad y protección civil',
-        politica: 'en política local, cabildo y gobierno municipal',
-        cultura: 'sobre eventos culturales, festivales y turismo',
-        clima: 'sobre clima, medio ambiente y contingencias',
-        economia: 'sobre comercio local, agricultura y economía',
-      };
-      queryParts.push(catLabels[cat] || `en el ámbito de ${cat}`);
-    }
-
-    queryParts.push(`en ${zone}, México`);
-
-    const tfLabels: Record<string, string> = {
-      '24h': 'ocurridas en las últimas 24 horas',
-      '3d': 'ocurridas en los últimos 3 días',
-      '7d': 'ocurridas en la última semana',
-    };
-    queryParts.push(tfLabels[tf] || '');
-
-    if (specificSources) {
-      queryParts.push(`consultando fuentes como: ${specificSources}`);
-    }
-
-    const fullQuery = queryParts.filter(Boolean).join(' ');
-
-    setState({ radarBusy: true, errorMsg: null, radarManualResult: null });
-    adminApi<{ detected: number; topics: Topic[] }>('/api/listening/topics/detect', {
-      method: 'POST',
-      body: { query: fullQuery },
-    })
-      .then((res) => {
-        const foundTopics = Array.isArray(res.topics) ? res.topics : [];
-        setState({
-          radarBusy: false,
-          radarManualResult: { detected: res.detected, count: foundTopics.length, topics: foundTopics },
-          successMsg: res.detected > 0
-            ? `Radar manual completado: ${res.detected} tema(s) nuevo(s) detectado(s).`
-            : 'Radar manual completado: no se encontraron temas nuevos o ya estaban registrados.',
-        });
-        loadRadarTopics(true);
-        loadRadarSummary();
-        loadRadarStats();
-      })
-      .catch((err: ApiError) => {
-        setState({ radarBusy: false, errorMsg: err.message });
-      });
-  },
-  'set-pipeline-tab': (el) => { setState({ pipelineTab: attr(el, 'data-tab') as 'edicion' | 'programacion' | 'agenda' }); },
   'toggle-radar-source': (el) => {
     const id = Number(attr(el, 'data-id'));
     const active = attr(el, 'data-active') !== 'true';
@@ -416,7 +369,6 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   'approve-propuesta': (el) => submitApproveProposal(Number(attr(el, 'data-id'))),
   'start-reject-propuesta': (el) => setState({ propuestaRejecting: Number(attr(el, 'data-id')) }),
   'confirm-reject-propuesta': (el) => submitRejectProposal(Number(attr(el, 'data-id'))),
-  'advance-client': (el) => submitAdvanceClient(Number(attr(el, 'data-id')), attr(el, 'data-stage')),
   'set-client-stage': (el) => {
     const id = Number(attr(el, 'data-id'));
     const stage = attr(el, 'data-stage');
@@ -465,7 +417,10 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   'delete-fb-account': (el) => submitDeleteFbAccount(Number(attr(el, 'data-id'))),
   'generate-draft': () => {
     if (!state.editorProposalId) return;
-    state.editorDraft = Object.assign({}, state.editorDraft, readEditorForm()) as EditorDraft;
+    const form = readEditorForm();
+    // El API guarda el texto generado al momento: lo que hubiera se reemplaza.
+    if (form.body.trim() && !confirm('¿Generar el borrador con IA? Reemplaza el texto actual de la nota y se guarda de inmediato.')) return;
+    state.editorDraft = Object.assign({}, state.editorDraft, form) as EditorDraft;
     setState({ generatingDraft: true });
     adminApi<{ body: string }>('/api/content/generate-draft', { method: 'POST', body: { proposal_id: state.editorProposalId, editorial_directive: state.editorDraft.editorial_directive } })
       .then((res) => {
@@ -505,9 +460,9 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     const imgPrompt = (document.getElementById('editor-image-prompt') as HTMLTextAreaElement).value;
     if (!imgPrompt.trim()) { setState({ errorMsg: 'Escribe un prompt para generar la imagen.' }); return; }
     setState({ generatingImage: true, editorImagePrompt: imgPrompt });
-    adminApi<{ cover_image_url: string }>('/api/content/generate-image', { method: 'POST', body: { proposal_id: state.editorProposalId, prompt: imgPrompt } })
+    adminApi<{ cover_image_url: string; cover_caption: string }>('/api/content/generate-image', { method: 'POST', body: { proposal_id: state.editorProposalId, prompt: imgPrompt } })
       .then((res) => {
-        if (state.editorDraft) state.editorDraft.cover_image_url = res.cover_image_url;
+        if (state.editorDraft) Object.assign(state.editorDraft, { cover_image_url: res.cover_image_url, cover_caption: res.cover_caption });
         setState({ generatingImage: false, successMsg: 'Imagen de portada generada.' });
       })
       .catch((err: ApiError) => { setState({ generatingImage: false, errorMsg: err.message }); });
@@ -521,7 +476,7 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     adminApi<ContentRender>('/api/content/renders', { method: 'POST', body: { proposal_id: state.editorProposalId, channel } })
       .then((render) => {
         const others = (state.editorRenders || []).filter((r) => r.channel !== channel);
-        setState({ editorRenders: [...others, render], regeneratingRenderChannel: null, successMsg: 'Render regenerado.' });
+        setState({ editorRenders: [...others, render], regeneratingRenderChannel: null, successMsg: 'Versión regenerada.' });
       })
       .catch((err: ApiError) => { setState({ regeneratingRenderChannel: null, errorMsg: err.message }); });
   },
@@ -569,6 +524,7 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     const input = document.getElementById('edit-chat-input') as HTMLTextAreaElement;
     const instruction = input.value.trim();
     if (!instruction) return;
+    input.value = ''; // ya queda en la conversación: que el repintado no lo devuelva
     // Sincroniza el form antes de tocar setState: si no, el re-render de abajo pisa
     // cualquier campo que el encargado haya tocado a mano (mismo patrón que generate-image).
     state.editorDraft = Object.assign({}, state.editorDraft, readEditorForm()) as EditorDraft;
@@ -618,7 +574,10 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   },
   'close-nota-preview': () => setState({ notaPreviewHtml: null }),
   'generate-newsletter': () => generateNewsletter(),
-  'regenerate-newsletter': () => generateNewsletter(),
+  'regenerate-newsletter': () => {
+    if (state.newsletterContent && !confirm('¿Regenerar el boletín con IA? Reemplaza todo el texto de hoy, incluidas tus ediciones guardadas.')) return;
+    generateNewsletter();
+  },
   'load-newsletter-candidates': () => loadNewsletterCandidates(),
   // R2-33: marcar/desmarcar un tema candidato. Al marcar, resuelve solo el
   // análisis nivel 3 más reciente del tema (si existe) — el editor lo ve
@@ -648,6 +607,7 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     setState({ newsletterBusy: true, errorMsg: null });
     adminApi<NewsletterContent | null>('/api/newsletter/pending')
       .then((content) => {
+        discardNewsletterEdits();
         setState({ newsletterBusy: false, newsletterContent: content, newsletterPreview: null, successMsg: 'Borrador restaurado.' });
       })
       .catch((err: ApiError) => { setState({ newsletterBusy: false, errorMsg: err.message }); });
@@ -749,12 +709,17 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   'delete-social': (el) => submitDeleteSocial(Number(attr(el, 'data-id'))),
   'delete-newsletter-event': (el) => {
     const evId = Number(attr(el, 'data-id'));
+    if (!confirm('¿Eliminar este evento de la agenda? Ya no saldrá en el boletín. No se puede deshacer.')) return;
     adminApi('/api/newsletter/events/' + evId, { method: 'DELETE' })
-      .then(() => { setData({ newsletterEvents: (state.data.newsletterEvents || []).filter((ev: NewsletterEvent) => ev.id !== evId) }); })
+      .then(() => {
+        setData({ newsletterEvents: (state.data.newsletterEvents || []).filter((ev: NewsletterEvent) => ev.id !== evId) });
+        setState({ successMsg: 'Evento eliminado.' });
+      })
       .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
   },
   'revoke-trusted-device': (el) => {
     const devId = Number(attr(el, 'data-id'));
+    if (!confirm('¿Revocar este dispositivo? Pedirá el código 2FA de nuevo en su próximo inicio de sesión.')) return;
     adminApi('/api/auth/devices/' + devId, { method: 'DELETE' })
       .then(() => {
         setData({ trustedDevices: (state.data.trustedDevices || []).filter((d: TrustedDevice) => d.id !== devId) });
@@ -779,6 +744,7 @@ const clickHandlers: Record<string, (el: Element) => void> = {
     } })
       .then((updated) => {
         setData({ clients: (state.data.clients || []).map((c) => c.id === spId ? Object.assign({}, c, updated) : c) });
+        setState({ successMsg: 'Patrocinio guardado.' });
       })
       .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
   },
@@ -821,7 +787,7 @@ export function submitDraft(id: number, thenSubmitReview: boolean) {
       if (!thenSubmitReview) {
         setState({ editorDraft: {
           title: updated.title || '', body: updated.body || '', section: updated.section || '', dek: updated.dek || '', slug: updated.slug || '',
-          cover_image_url: updated.cover_image_url || '', author_name: updated.author_name || '',
+          cover_image_url: updated.cover_image_url || '', cover_caption: updated.cover_caption || '', author_name: updated.author_name || '',
           is_sponsored: Boolean(updated.is_sponsored), sponsor_name: updated.sponsor_name || '', image_prompt: updated.image_prompt || '',
           sensibilidad: updated.sensibilidad || null, editorial_directive: updated.editorial_directive || '',
         }, editorAutosavePending: null, successMsg: 'Borrador guardado.' });
@@ -1069,6 +1035,7 @@ export function submitApproveTopic(id: number) {
   adminApi<Topic>('/api/listening/topics/' + id + '/approve', { method: 'PATCH' })
     .then((updated) => {
       const topics = (state.data.topics || []).map((t) => t.id === id ? updated : t);
+      patchManualTopics((list) => list.map((t) => t.id === id ? updated : t));
       setData({ topics });
     })
     .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
@@ -1103,6 +1070,7 @@ export function submitDiscardTopics() {
   request
     .then(() => {
       const topics = (state.data.topics || []).filter((t) => !ids.includes(t.id));
+      patchManualTopics((list) => list.filter((t) => !ids.includes(t.id)));
       setData({ topics });
       setState({
         discardTopicIds: null,
@@ -1123,7 +1091,7 @@ export function submitClearTopics() {
   if (!total) return;
   adminApi('/api/listening/topics', { method: 'DELETE' })
     .then(() => {
-      setState({ data: Object.assign({}, state.data, { topics: [] }), selectedRadarId: null, radarTopicsHasMore: false });
+      setState({ data: Object.assign({}, state.data, { topics: [] }), selectedRadarId: null, radarTopicsHasMore: false, radarSelectedTopicIds: [], radarManualResult: null });
       loadRadarSummary();
       loadRadarStats();
     })
@@ -1141,6 +1109,7 @@ export function submitDeleteBorrador(id: number) {
 }
 
 export function submitReopenPublished(id: number) {
+  if (!confirm('¿Retirar esta nota del sitio para editarla? Deja de verse hasta que se revise y se publique de nuevo.')) return;
   adminApi('/api/editorial/proposals/' + id + '/reopen', { method: 'PATCH' })
     .then(() => {
       state.data.proposalsByKey = {};
@@ -1195,11 +1164,84 @@ export function submitDeleteSocial(id: number) {
 
 // ---------- forms ----------
 
+function submitRadarManual() {
+  const topic = (document.getElementById('rm-topic') as HTMLInputElement | null)?.value.trim() || '';
+  if (!topic) {
+    setState({ errorMsg: 'Por favor ingresa un tema o palabra clave para realizar el radar manual.' });
+    return;
+  }
+  const zone = (document.getElementById('rm-zone') as HTMLSelectElement | null)?.value || 'Perote, Veracruz';
+  const cat = (document.getElementById('rm-category') as HTMLSelectElement | null)?.value || 'general';
+  const tf = (document.getElementById('rm-timeframe') as HTMLSelectElement | null)?.value || '24h';
+  const specificSources = (document.getElementById('rm-sources') as HTMLInputElement | null)?.value.trim() || '';
+
+  // Armar query contextualizado para Perplexity
+  let queryParts = [`noticias, sucesos y novedades sobre "${topic}"`];
+
+  if (cat !== 'general') {
+    const catLabels: Record<string, string> = {
+      seguridad: 'en materia de seguridad y protección civil',
+      politica: 'en política local, cabildo y gobierno municipal',
+      cultura: 'sobre eventos culturales, festivales y turismo',
+      clima: 'sobre clima, medio ambiente y contingencias',
+      economia: 'sobre comercio local, agricultura y economía',
+    };
+    queryParts.push(catLabels[cat] || `en el ámbito de ${cat}`);
+  }
+
+  queryParts.push(`en ${zone}, México`);
+
+  const tfLabels: Record<string, string> = {
+    '24h': 'ocurridas en las últimas 24 horas',
+    '3d': 'ocurridas en los últimos 3 días',
+    '7d': 'ocurridas en la última semana',
+  };
+  queryParts.push(tfLabels[tf] || '');
+
+  if (specificSources) {
+    queryParts.push(`consultando fuentes como: ${specificSources}`);
+  }
+
+  const fullQuery = queryParts.filter(Boolean).join(' ');
+
+  setState({ radarBusy: true, errorMsg: null, radarManualResult: null });
+  adminApi<{ detected: number; topics: Topic[] }>('/api/listening/topics/detect', {
+    method: 'POST',
+    body: { query: fullQuery },
+  })
+    .then((res) => {
+      const foundTopics = Array.isArray(res.topics) ? res.topics : [];
+      setState({
+        radarBusy: false,
+        radarManualResult: { detected: res.detected, count: foundTopics.length, topics: foundTopics },
+        successMsg: res.detected > 0
+          ? `Radar manual completado: ${res.detected} tema(s) nuevo(s) detectado(s).`
+          : 'Radar manual completado: no se encontraron temas nuevos o ya estaban registrados.',
+      });
+      loadRadarTopics(true);
+      loadRadarSummary();
+      loadRadarStats();
+    })
+    .catch((err: ApiError) => {
+      setState({ radarBusy: false, errorMsg: err.message });
+    });
+}
+
+// Los resultados de Radar manual son otra copia de los temas: hay que reflejar ahí
+// lo que se apruebe o descarte desde su ficha.
+function patchManualTopics(fn: (topics: Topic[]) => Topic[]) {
+  const result = state.radarManualResult;
+  if (result) state.radarManualResult = { ...result, topics: fn(result.topics) };
+}
+
 export function handleSubmit(e: SubmitEvent) {
   const form = (e.target as HTMLElement).closest('[data-action]') as HTMLFormElement | null;
   if (!form) return;
   const action = form.getAttribute('data-action');
   const q = <T extends HTMLElement = HTMLInputElement>(sel: string) => form.querySelector(sel) as T;
+  // Tras guardar, lo enviado deja de estar pendiente. Se limpia el form que está en
+  // pantalla (el original pudo repintarse) antes de que el repintado lo devuelva.
+  const resetForm = () => document.querySelector<HTMLFormElement>(`form[data-action="${action}"]`)?.reset();
 
   if (action === 'submit-login') {
     e.preventDefault();
@@ -1228,7 +1270,7 @@ export function handleSubmit(e: SubmitEvent) {
     adminApi<Idea>('/api/editorial/ideas', { method: 'POST', body: {
       title, category: q<HTMLSelectElement>('#idea-cat').value, description: q<HTMLTextAreaElement>('#idea-desc').value.trim(),
     } }).then((created) => {
-      form.reset();
+      resetForm();
       setState({ demoNote: 'idea' });
       setData({ ideas: (state.data.ideas || []).concat([Object.assign(created, { collaborator_name: state.user!.name })]) });
     }).catch((err: ApiError) => { setState({ errorMsg: err.message }); });
@@ -1306,7 +1348,8 @@ export function handleSubmit(e: SubmitEvent) {
       send_hour: Number(q<HTMLSelectElement>('#nls-hour').value),
       send_minute: Number(q<HTMLSelectElement>('#nls-minute').value),
     } }).then((updated) => {
-      setState({ errorMsg: null });
+      resetForm();
+      setState({ errorMsg: null, successMsg: 'Horario guardado.' });
       setData({ newsletterSettings: updated });
     }).catch((err: ApiError) => {
       setState({ errorMsg: err.message });
@@ -1321,6 +1364,7 @@ export function handleSubmit(e: SubmitEvent) {
       audience_age_25_44_pct: Number(q('#sm-age-2').value),
       audience_age_45_plus_pct: Number(q('#sm-age-3').value),
     } }).then((updated) => {
+      resetForm();
       setState({ errorMsg: null, successMsg: 'Métricas actualizadas.' });
       setData({ siteMetrics: updated });
     }).catch((err: ApiError) => {
@@ -1348,6 +1392,7 @@ export function handleSubmit(e: SubmitEvent) {
         code: (form.querySelector('#me-2fa-code') as HTMLInputElement | null)?.value.trim() || undefined,
       } : {}),
     } }).then((updated) => {
+      resetForm();
       setState({ errorMsg: null, successMsg: 'Perfil actualizado.' });
       // Cambiar la contraseña revoca los dispositivos confiables en el servidor
       // (ver PATCH /api/auth/me) — reflejarlo acá sin esperar a otro fetch.
@@ -1381,6 +1426,7 @@ export function handleSubmit(e: SubmitEvent) {
     adminApi<EditorialSettings>('/api/admin/editorial-settings', { method: 'PATCH', body: {
       default_directive: q<HTMLTextAreaElement>('#es-directive').value.trim(),
     } }).then((updated) => {
+      resetForm();
       setState({ errorMsg: null, successMsg: 'Directriz editorial actualizada.' });
       setData({ editorialSettings: updated });
     }).catch((err: ApiError) => {
@@ -1392,8 +1438,9 @@ export function handleSubmit(e: SubmitEvent) {
     if (!formEv.evDate || !formEv.evTitle) return;
     adminApi<NewsletterEvent>('/api/newsletter/events', { method: 'POST', body: { event_date: formEv.evDate, title: formEv.evTitle } })
       .then((created) => {
-        form.reset();
+        resetForm();
         setData({ newsletterEvents: (state.data.newsletterEvents || []).concat([created]) });
+        setState({ successMsg: 'Evento agregado.' });
       })
       .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
   } else if (action === 'submit-new-client') {
@@ -1413,9 +1460,9 @@ export function handleSubmit(e: SubmitEvent) {
       setState({ formError: firstFieldError(err) });
     });
   } else if (action === 'run-radar-manual') {
-    // El submit real (botón data-action="run-radar-manual" es type="button") solo
-    // dispara al presionar Enter en un input del form — evita el reload de página.
+    // Sin handler de clic homónimo: cada toque dentro del form lo dispararía.
     e.preventDefault();
+    submitRadarManual();
   } else if (action === 'submit-social') {
     e.preventDefault();
     const d = state.socialDraft = readSocialForm();
@@ -1440,7 +1487,8 @@ export function handleSubmit(e: SubmitEvent) {
       })
       .catch((err: ApiError) => {
         setState({ socialBusy: false, formError: firstFieldError(err) });
-        document.getElementById(editingId == null ? 'social-url' : 'social-title')?.focus();
+        const badTitle = Boolean((err.fields as Record<string, string> | undefined)?.title);
+        document.getElementById(editingId == null && !badTitle ? 'social-url' : 'social-title')?.focus();
       });
   }
 }
@@ -1453,7 +1501,7 @@ export function handleInput(e: Event) {
   const t = e.target as HTMLElement;
   if (t && t.id === 'radar-search-input') {
     state.radarSearch = (t as HTMLInputElement).value;
-    setState({ radarSearch: state.radarSearch, radarPage: 0 });
+    setState({ radarSearch: state.radarSearch, radarPage: 0, radarSelectedTopicIds: [] });
     return;
   }
   if (t && t.id === 'comercial-search-input') {
@@ -1504,7 +1552,7 @@ export function handleChange(e: Event) {
   const target = e.target as HTMLElement;
   if (target.id === 'radar-source-select') {
     const val = (target as HTMLSelectElement).value;
-    setState({ radarSource: val, radarPage: 0 });
+    setState({ radarSource: val, radarPage: 0, radarSelectedTopicIds: [] });
     loadRadarTopics(true);
     return;
   }

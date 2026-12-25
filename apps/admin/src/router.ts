@@ -1,6 +1,6 @@
 // CREA Panel Admin — render raíz y mapa de pantallas.
 import { state, setRender, setRenderToasts, type Screen } from './store';
-import { renderLogin } from './auth';
+import { renderLogin, currentRoute } from './auth';
 import { renderShell, renderToasts } from './shell';
 import { renderDashboard } from './screens/dashboard';
 import { renderIdeas } from './screens/ideas';
@@ -14,6 +14,7 @@ import { renderHermes, renderPipeline } from './screens/hermes';
 import { renderProducciones, renderPublicadas } from './screens/producciones';
 import { renderConfiguracion } from './screens/configuracion';
 import { renderDenegado } from './screens/denegado';
+import { navItemsAll } from './util';
 
 const screenRenderers: Record<Exclude<Screen, 'login'>, () => string> = {
   dashboard: renderDashboard, ideas: renderIdeas, editor: renderEditor, aprobacion: renderAprobacion,
@@ -99,15 +100,72 @@ function manageOverlayFocus(previousFocusKey: string | null) {
   }
 }
 
+// El repintado rehace los campos desde state. Lo escrito que aún no está en state se
+// aparta y vuelve solo si el campo conserva su valor inicial: si el servidor o el
+// estado trae un dato nuevo, gana el nuevo.
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+// Fuera: contraseñas y códigos 2FA, y el editor y Producciones, que ya viven en state
+// (restaurarlos reviviría lo tecleado al restaurar una versión o descartar). Los de
+// data-action guardan al cambiar: si el guardado falla, deben mostrar lo que hay en el servidor.
+const KEEPABLE = ':is(input, select, textarea)[id]:not([data-action], [type="password"], [autocomplete$="password"], [type="file"], [id$="2fa-code"], [id^="tfa-"], [id^="editor-"], [id^="social-"])';
+
+let shownRoute = '';
+let shownForm = '';
+
+// [valor actual, valor con el que se pintó]
+function fieldValues(el: Field): [string | boolean, string | boolean] {
+  if (el.type === 'checkbox') return [(el as HTMLInputElement).checked, (el as HTMLInputElement).defaultChecked];
+  if ('options' in el) {
+    const initial = Array.from(el.options).find((o) => o.defaultSelected) || el.options[0];
+    return [el.value, initial ? initial.value : ''];
+  }
+  return [el.value, el.defaultValue];
+}
+
+// Nada se conserva al cambiar de pantalla o de pieza; lo de un <form>, tampoco si
+// entre tanto se abrió, cerró o cambió de registro (state.form).
+function captureTyped(app: HTMLElement, route: string) {
+  if (route !== shownRoute) return [];
+  const sameForm = shownForm === JSON.stringify(state.form);
+  return Array.from(app.querySelectorAll<Field>(KEEPABLE)).flatMap((el) => {
+    const [value, initial] = fieldValues(el);
+    return value !== initial && (sameForm || !el.form) ? [{ id: el.id, value, initial }] : [];
+  });
+}
+
+// Asignar value/checked no dispara eventos: nada se guarda ni se pide por restaurar.
+function restoreTyped(fields: ReturnType<typeof captureTyped>) {
+  for (const { id, value, initial } of fields) {
+    const el = document.getElementById(id) as Field | null;
+    if (!el || fieldValues(el)[1] !== initial) continue;
+    if (typeof value === 'boolean') (el as HTMLInputElement).checked = value;
+    else el.value = value;
+  }
+}
+
 export function render() {
   const app = document.getElementById('app')!;
   const snap = captureFocus();
+  const route = currentRoute();
+  const typed = captureTyped(app, route);
   if (state.screen === 'login' || !state.user) {
     app.innerHTML = renderLogin();
   } else {
     const fn = screenRenderers[state.screen] || renderDashboard;
     app.innerHTML = renderShell(fn());
   }
+  restoreTyped(typed);
+  const name = state.screen === 'login' || !state.user ? 'Iniciar sesión' : navItemsAll.find((n) => n.id === state.screen)?.label || 'Sin acceso';
+  document.title = `${name} · CREA Contenidos`;
+  // Una pantalla nueva empieza arriba. En escritorio desplaza .padmin-content; en
+  // teléfono, la ventana (?. porque el check de Node no tiene scrollTo).
+  if (route !== shownRoute) {
+    snap.scroll = 0;
+    window.scrollTo?.(0, 0);
+  }
+  shownRoute = route;
+  shownForm = JSON.stringify(state.form);
   restoreFocus(snap);
   manageOverlayFocus(snap.key);
   renderToastStack();

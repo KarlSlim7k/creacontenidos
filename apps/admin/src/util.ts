@@ -36,6 +36,39 @@ export function relativeTime(iso: string | null | undefined): string {
   return 'hace ' + Math.floor(hours / 24) + 'd';
 }
 
+// Fechas sin hora: llegan como "2026-12-23" o como medianoche UTC, y formatearlas en la
+// zona del equipo las corre un día en México. Se toma el día escrito y se formatea en UTC.
+export function dateOnly(value: string | null | undefined): string {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(value || '');
+  const date = new Date(day ? day[0] : NaN);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// content_proposals.format es texto libre en la base; las semillas traen "Nota" y "Post".
+const FORMAT_LABEL: Record<string, string> = {
+  nota: 'Nota', post: 'Post', articulo: 'Artículo', reportaje: 'Reportaje',
+  guion_audio: 'Guion de audio', guion_video: 'Guion de video', post_facebook: 'Post de Facebook',
+};
+
+export function formatLabel(format: string | null | undefined): string {
+  const value = String(format || '');
+  return FORMAT_LABEL[value.toLowerCase()] || capitalize(value.replace(/_/g, ' '));
+}
+
+// estimated_value es texto libre ("18500.00", "$1,200 MXN/mes"): solo se formatea lo
+// que es un número pelón; lo demás sale tal cual (quien lo pinta lo escapa).
+export function money(value: string | null | undefined): string {
+  const text = String(value ?? '').trim();
+  if (!/^\d+(\.\d+)?$/.test(text)) return text;
+  const amount = Number(text);
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
+}
+
 export function initialsOf(name: string | null | undefined): string {
   return String(name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 }
@@ -59,6 +92,7 @@ const STATUS_STYLE_MAP: Record<string, { bg: string; color: string }> = {
   verified: STYLE_BRAND, checking: STYLE_ACCENT, signal: { bg: 'var(--surface)', color: 'var(--text-mute)' },
   risk: STYLE_DANGER, sin_evaluar: STYLE_NEUTRAL,
   high: STYLE_BRAND, medium: STYLE_ACCENT, low: STYLE_DANGER,
+  sens_verde: STYLE_BRAND, sens_amarillo: STYLE_ACCENT, sens_rojo: STYLE_DANGER,
   // Salud de fuentes (radar_sources.status / competitor_facebook_accounts.access_status, fase 09).
   ok: STYLE_BRAND, stale: STYLE_ACCENT, error: STYLE_DANGER,
 };
@@ -75,6 +109,7 @@ export const STATUS_LABEL: Record<string, string> = {
   activo: 'Activo', inactivo: 'Inactivo', publicado: 'Publicado', no_publicado: 'Borrador', analizado: 'Analizado',
   verified: 'Verificado', checking: 'En verificación', signal: 'Señal', risk: 'Riesgo alto', sin_evaluar: 'Sin evaluar',
   high: 'Alta', medium: 'Media', low: 'Baja',
+  sens_verde: 'Sensibilidad baja', sens_amarillo: 'Sensibilidad media', sens_rojo: 'Sensibilidad alta',
   ok: 'OK', stale: 'Desactualizada', error: 'Con error',
 };
 
@@ -125,7 +160,7 @@ export function emptyCard(label: string): string {
 }
 
 export function errorCard(err: { message?: string } | null | undefined): string {
-  return `<div class="padmin-card" style="padding:20px;"><p class="padmin-lede" style="margin:0;">No pudimos cargar los datos (${esc(err && err.message)}).</p></div>`;
+  return `<div class="padmin-card" style="padding:20px;"><p class="padmin-lede" style="margin:0 0 12px;">No pudimos cargar los datos (${esc(err && err.message)}).</p><button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="refresh-screen">Reintentar</button></div>`;
 }
 
 // Estaba fijo en "Buenos días", así que mentía desde el mediodía — y el panel se usa
@@ -139,6 +174,14 @@ export function greeting(now: Date = new Date()): string {
 
 export function landingFor(role: string): Screen {
   return role === 'comercial' ? 'comercial' : (role === 'colaborador' ? 'ideas' : 'dashboard');
+}
+
+// Pestañas de Configuración que ve cada rol: la pantalla y su carga de datos leen de aquí.
+export function configTabs(role: string, needs2fa: boolean): string[] {
+  if (needs2fa) return ['perfil'];
+  if (role === 'director') return ['usuarios', 'permisos', 'integraciones', 'newsletter', 'servicios', 'cuentas-fb', 'metricas-sitio', 'perfil'];
+  // Producción: la API le deja la agenda del boletín, no el horario.
+  return role === 'produccion' ? ['integraciones', 'newsletter', 'perfil'] : ['integraciones', 'perfil'];
 }
 
 export const roleLabels: Record<string, string> = {

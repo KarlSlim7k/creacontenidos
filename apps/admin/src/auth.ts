@@ -5,6 +5,7 @@ import { hashFor, screenFromHash } from './hash-router';
 // Import circular con router.ts (router importa renderLogin de aquí): seguro porque
 // render es function declaration y solo se llama en runtime, nunca durante la carga.
 import { render } from './router';
+import { keepNewsletterEdits } from './screens/hermes';
 
 // URL real por pantalla (#screen o #screen/id): persiste en refresh, es
 // bookmarkable/compartible, y da back/forward gratis — el navegador ya
@@ -12,8 +13,18 @@ import { render } from './router';
 window.addEventListener('hashchange', () => {
   if (!state.user) return;
   const target = screenFromHash(location.hash);
-  if (target) goTo(target.screen, target.extra);
+  // goTo ya cargó la pantalla antes de escribir el hash: ese eco no vuelve a cargarla.
+  if (target && routeFor(target.screen, target.extra) !== currentRoute()) goTo(target.screen, target.extra);
 });
+
+// Solo el Editor distingue piezas en su ruta.
+function routeFor(screen: Screen, extra: number | null): string {
+  return hashFor(screen, screen === 'editor' ? extra : null);
+}
+
+export function currentRoute(): string {
+  return routeFor(state.screen, state.editorProposalId);
+}
 
 type Session = { id: number; name: string; role: string; allowedModules: string[]; requires_2fa_setup?: boolean };
 
@@ -32,7 +43,9 @@ export function completeLogin() {
       });
       location.hash = hashFor(landing);
       loadScreenData(landing);
-      if (!mustEnroll) loadNotifBadge();
+      // Forzado: tras cerrar sesión y volver a entrar en menos de 30s, el freno dejaba
+      // el panel de avisos en "Cargando…".
+      if (!mustEnroll) loadNotifBadge(true);
     })
     .catch((err: ApiError) => {
       setState({ loginError: err.status === 401 ? 'La sesión no es válida.' : 'No pudimos conectar con el servidor.', loginBusy: false, loginTwoFaRequired: false });
@@ -110,7 +123,10 @@ export function loadNotifBadge(force?: boolean) {
   const now = Date.now();
   if (!force && now - lastNotifFetch < 30000) return;
   lastNotifFetch = now;
-  adminApi<ActivityEntry[]>('/api/admin/activity?limit=20').then((r) => { setData({ notifications: r }); }).catch(() => { /* badge best-effort */ });
+  // El error se quita solo cuando la carga sale bien: así "Reintentar" conserva el foco.
+  adminApi<ActivityEntry[]>('/api/admin/activity?limit=20')
+    .then((r) => { state.notifError = false; setData({ notifications: r }); })
+    .catch(() => { setState({ notifError: true }); });
 }
 
 // Reset total y no lista de campos: enumerar a mano dejaba vivos los que nadie se
@@ -148,7 +164,9 @@ export function tryResumeSession() {
     });
 }
 
-export function goTo(id: Screen, extra?: number | null) {
+export function goTo(id: Screen, extra?: number | null, tab?: string) {
+  // Aquí y no en cada botón: también lo escrito sobrevive a salir con "atrás" del navegador.
+  keepNewsletterEdits();
   const allowed = state.allowedModules || [];
   if (allowed.indexOf(id) === -1) {
     setState({ screen: 'denegado', deniedTarget: id, showNotifications: false });
@@ -158,17 +176,17 @@ export function goTo(id: Screen, extra?: number | null) {
   // setState), así que sin esto el fallo de una pantalla perseguiría al usuario por
   // todo el panel. successMsg no hace falta, ese sí caduca.
   const patch: Partial<typeof state> = { screen: id, deniedTarget: null, showNotifications: false, mobileNavOpen: false, errorMsg: null };
-  if (id === 'editor') (patch as any).editorProposalId = (extra != null ? extra : null);
+  if (id === 'editor') {
+    (patch as any).editorProposalId = (extra != null ? extra : null);
+    // Al pasar a otra pieza, el borrador de la anterior no puede quedarse en pantalla:
+    // si la carga falla se vería (y se guardaría) bajo el id nuevo.
+    if (patch.editorProposalId !== state.editorProposalId) patch.editorDraft = null;
+  }
+  if (tab) patch.configTab = tab;
   setState(patch);
   loadScreenData(id, extra);
   loadNotifBadge();
   location.hash = hashFor(id, extra);
-}
-
-export function goHome() {
-  const landing = landingFor(state.user!.role);
-  setState({ screen: landing, deniedTarget: null });
-  location.hash = hashFor(landing);
 }
 
 // Botón "ojito": toggle-password (ver actions.ts) alterna type text/password del
@@ -178,7 +196,7 @@ const eyeIconOpen = '<svg aria-hidden="true" focusable="false" width="18" height
 const eyeIconClosed = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a20.3 20.3 0 0 1 5.06-6.06M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a20.3 20.3 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
 function loginBrand(): string {
-  return `<div class="padmin-login-brand"><img src="${import.meta.env.BASE_URL}assets/img/logo-crea.png" alt="CREA Contenidos" class="padmin-login-logo"><span class="badge">PANEL INTERNO</span></div>`;
+  return `<div class="padmin-login-brand"><img src="${import.meta.env.BASE_URL}assets/img/logo-crea.png" alt="CREA Contenidos" class="padmin-login-logo"><span class="badge">Panel interno</span></div>`;
 }
 
 function passwordField(id: string, label: string, autocomplete: string, minlength?: number): string {
@@ -191,7 +209,7 @@ function passwordField(id: string, label: string, autocomplete: string, minlengt
 }
 
 export function renderLogin(): string {
-  const errorHtml = state.loginError ? `<p class="padmin-lede" style="color:var(--danger);margin:0 0 12px;">${esc(state.loginError)}</p>` : '';
+  const errorHtml = state.loginError ? `<p role="alert" class="padmin-lede" style="color:var(--danger);margin:0 0 12px;">${esc(state.loginError)}</p>` : '';
   if (state.loginTwoFaRequired) {
     return `<div class="padmin-login-screen"><div class="padmin-login-card">
       ${loginBrand()}

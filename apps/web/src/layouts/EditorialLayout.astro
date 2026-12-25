@@ -3,13 +3,14 @@ import '../styles/global.css';
 import HeaderSimple from '../components/editorial/HeaderSimple.astro';
 import FooterEditorial from '../components/editorial/FooterEditorial.astro';
 import MobileMenu from '../components/MobileMenu.astro';
+import { pageNumber } from '../lib/api';
 
 interface Props {
   title: string;
   description: string;
   ogType?: 'website' | 'article';
   ogImage?: string;
-  activeSection?: string;
+  activeSection?: string; // ignorado: el menú deduce la página actual de la URL
   noJsWarning?: string;
 }
 const {
@@ -17,11 +18,12 @@ const {
   description,
   ogType = 'website',
   ogImage = 'https://crea-contenidos.com/assets/img/og-default.png',
-  activeSection,
   noJsWarning = 'CREA Contenidos necesita JavaScript para mostrar el contenido. Actívalo para leer las notas.',
 } = Astro.props;
 
-const canonicalUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').toString();
+// La paginación es contenido distinto: se conserva ?pagina=N (N > 1) y ningún otro parámetro.
+const page = pageNumber(Astro.url);
+const canonicalUrl = new URL(Astro.url.pathname + (page > 1 ? `?pagina=${page}` : ''), 'https://crea-contenidos.com').toString();
 const fullTitle = title.includes('CREA Contenidos') ? title : `${title} · CREA Contenidos`;
 ---
 <!doctype html>
@@ -50,11 +52,12 @@ const fullTitle = title.includes('CREA Contenidos') ? title : `${title} · CREA 
 <slot name="head" />
 </head>
 <body class="theme-editorial">
+<a class="skip-link" href="#contenido">Saltar al contenido</a>
 <noscript><div style="background:#2F5233;color:#fff;text-align:center;padding:12px;font:14px/1.5 Arial,sans-serif;">{noJsWarning}</div></noscript>
 
 <header class="container">
   <slot name="header">
-    <HeaderSimple activeSection={activeSection} />
+    <HeaderSimple />
   </slot>
 </header>
 
@@ -62,6 +65,7 @@ const fullTitle = title.includes('CREA Contenidos') ? title : `${title} · CREA 
   <MobileMenu />
 </slot>
 
+<div id="contenido" tabindex="-1"></div>
 <slot />
 
 <slot name="footer">

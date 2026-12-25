@@ -1,6 +1,6 @@
 // CREA Panel Admin — pantallas Aprobación y Distribución.
 import { state, type Proposal, type DistLogEntry, type DistChannel } from '../store';
-import { esc, loadingCard, errorCard, emptyCard, relativeTime } from '../util';
+import { esc, loadingCard, errorCard, emptyCard, relativeTime, capitalize } from '../util';
 import { icon } from '../icons';
 import { reasonSelectOptions } from '../reasons';
 
@@ -15,7 +15,7 @@ function renderReviewList(piecesInReview: Proposal[]): string {
     }).join('');
     return `<div style="padding:16px 18px;border-bottom:0.5px solid var(--line-soft);">
       <div class="padmin-review-head">
-        <div><p class="padmin-row-title" style="font-size:14px;">${esc(p.title)}</p><p class="padmin-row-meta">${esc(p.section || '')}${p.external_source === 'crea-studio' ? ' · CREA-Studio' : ''}</p></div>
+        <div><p class="padmin-row-title padmin-titular" style="font-size:14px;">${esc(p.title)}</p><p class="padmin-row-meta">${esc(capitalize(p.section || ''))}${p.external_source === 'crea-studio' ? ' · CREA-Studio' : ''}</p></div>
         <div class="padmin-review-actions">
           <button type="button" class="padmin-btn-sm padmin-btn-brand" data-action="approve-piece" data-id="${p.id}" ${selected ? '' : 'disabled'}>Aprobar</button>
           <button type="button" class="padmin-btn-sm padmin-btn-outline" style="font-weight:500;" data-action="open-comentario" data-id="${p.id}">Devolver con comentarios</button>
@@ -35,10 +35,10 @@ function renderComentarioModal(): string {
     <div class="padmin-overlay-bg" data-action="close-comentario"></div>
     <div class="padmin-modal" role="dialog" aria-modal="true" aria-label="Devolver con comentarios">
       <p style="font-size:14px;font-weight:600;color:var(--text);margin:0 0 4px;">Devolver con comentarios</p>
-      <p style="font-size:12px;color:var(--text-mute);margin:0 0 16px;">${esc(piece.title)}</p>
-      <label style="font-size:11px;color:var(--text-mute);display:block;margin-bottom:6px;">Motivo de la devolución</label>
-      <select id="comentario-code" style="width:100%;border:0.5px solid var(--line-soft);border-radius:6px;background:var(--bg-admin);margin-bottom:10px;padding:8px;font:inherit;font-size:12px;box-sizing:border-box;">${reasonSelectOptions()}</select>
-      <textarea id="comentario-text" class="padmin-modal-textarea" placeholder="Describe qué debe ajustarse antes de publicar...">${esc(state.comentarioText)}</textarea>
+      <p class="padmin-titular" style="font-size:12px;color:var(--text-mute);margin:0 0 16px;">${esc(piece.title)}</p>
+      <label for="comentario-code" style="font-size:11px;color:var(--text-mute);display:block;margin-bottom:6px;">Motivo de la devolución</label>
+      <select id="comentario-code" style="width:100%;border:0.5px solid var(--line-soft);border-radius:6px;background:var(--bg-admin);margin-bottom:10px;padding:8px;font:inherit;box-sizing:border-box;">${reasonSelectOptions()}</select>
+      <textarea id="comentario-text" class="padmin-modal-textarea" aria-label="Comentario de la devolución" placeholder="Describe qué debe ajustarse antes de publicar...">${esc(state.comentarioText)}</textarea>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
         <button type="button" class="padmin-btn-outline" data-action="close-comentario">Cancelar</button>
         <button type="button" class="padmin-btn" data-action="confirm-comentario" data-id="${piece.id}">Confirmar devolución</button>
@@ -50,7 +50,11 @@ function renderComentarioModal(): string {
 function renderDistribucion(): string {
   const published = state.data.proposalsByKey.published;
   const channels = state.data.distChannels;
-  if (!published || !channels) return '';
+  const title = '<p class="padmin-section-title" style="margin-top:28px;">Distribución &middot; publicadas recientes</p>';
+  if (!published || !channels) {
+    const error = state.loadErrors.distChannels || (!published && state.dataError);
+    return error ? title + errorCard({ message: error }) : '';
+  }
   const lastPush: Record<string, DistLogEntry> = {};
   (state.data.distLog || []).forEach((e: DistLogEntry) => {
     const k = e.proposal_id + ':' + e.platform;
@@ -67,11 +71,13 @@ function renderDistribucion(): string {
         <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="distribute" data-channel="${ch.channel}" data-id="${p.id}" ${!ch.connected || busy ? 'disabled' : ''}${!ch.connected ? ' title="Canal no configurado (variables de entorno)"' : ''}>${busy ? 'Enviando…' : esc(ch.label)}</button>${mark}</span>`;
     }).join('');
     return `<div class="padmin-row" style="flex-wrap:wrap;gap:8px;">
-      <div style="min-width:0;"><p class="padmin-row-title">${esc(p.title)}</p><p class="padmin-row-meta">${esc(p.section || '')}${p.published_at ? ' · publicada ' + esc(relativeTime(p.published_at)) : ''}</p></div>
+      <div style="min-width:0;"><p class="padmin-row-title padmin-titular">${esc(p.title)}</p><p class="padmin-row-meta">${esc(capitalize(p.section || ''))}${p.published_at ? ' · publicada ' + esc(relativeTime(p.published_at)) : ''}</p></div>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${buttons}</span>
     </div>`;
   }).join('');
-  return `<p class="padmin-section-title" style="margin-top:28px;">Distribución &middot; publicadas recientes</p>
+  // Sin historial los botones parecerían de notas nunca enviadas: hay que decirlo.
+  const logError = state.loadErrors.distLog ? errorCard({ message: state.loadErrors.distLog }) : '';
+  return `${title}${logError}
     <div class="padmin-card">${rows || '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay notas publicadas para distribuir.</p></div>'}</div>`;
 }
 

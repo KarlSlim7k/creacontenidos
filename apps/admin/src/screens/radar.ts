@@ -1,6 +1,6 @@
 // CREA Panel Admin — pantalla RADAR (social listening + verificación editorial).
 import { state, type Topic, type CompetitorPost, type RadarSource, type RadarStats, type EditorialAnalysis } from '../store';
-import { esc, loadingCard, errorCard, badge, statusStyle, paginateRows, renderPager, safeHttpUrl, relativeTime } from '../util';
+import { esc, loadingCard, errorCard, badge, statusStyle, paginateRows, renderPager, safeHttpUrl, relativeTime, dateOnly, STATUS_LABEL } from '../util';
 import { icon } from '../icons';
 import { reasonSelectOptions } from '../reasons';
 
@@ -60,9 +60,7 @@ const SCOPE_LABEL: Record<string, string> = {
 // Facebook) no trae `provider`, y esta sección simplemente no se renderiza.
 function provenanceBlock(topic: Topic): string {
   if (!topic.provider) return '';
-  const eventDate = topic.event_date
-    ? new Date(topic.event_date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
-    : null;
+  const eventDate = dateOnly(topic.event_date);
   const chips = [
     { label: 'Proveedor', value: topic.provider },
     { label: 'Fecha del hecho', value: eventDate },
@@ -70,15 +68,38 @@ function provenanceBlock(topic: Topic): string {
     { label: 'Alcance', value: topic.territorial_scope ? SCOPE_LABEL[topic.territorial_scope] || topic.territorial_scope : null },
   ].filter((c) => c.value);
   if (!chips.length) return '';
-  return `<p class="padmin-drawer-section-title">PROCEDENCIA</p>
+  return `<p class="padmin-drawer-section-title">Procedencia</p>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
       ${chips.map((c) => `<span class="padmin-t-small" style="background:var(--bg-soft,#f8faf7);border-radius:12px;padding:4px 10px;">${esc(c.label)}: <b style="color:var(--text);">${esc(String(c.value))}</b></span>`).join('')}
     </div>`;
 }
 
+// Códigos que arma el API; lo demás llega ya redactado por la IA.
+const RISK_FLAG_LABEL: Record<string, string> = {
+  low_trust_source: 'Fuente poco confiable', single_source: 'Una sola fuente', rumor: 'Rumor', clickbait: 'Clickbait',
+  titular_alarmista: 'Titular alarmista', sin_fecha: 'Sin fecha', geoloc_pendiente: 'Falta confirmar el lugar',
+};
+
 function riskFlagText(flag: string | { code?: string; message?: string }): string {
-  if (typeof flag === 'string') return flag;
-  return flag.message || flag.code || JSON.stringify(flag);
+  const text = typeof flag === 'string' ? flag : flag.message || flag.code || JSON.stringify(flag);
+  return RISK_FLAG_LABEL[text] || text;
+}
+
+const EVIDENCE_KIND_LABEL: Record<string, string> = {
+  primary: 'Fuente primaria', secondary: 'Fuente secundaria', social: 'Redes sociales', other: 'Otra',
+};
+
+const PROPOSAL_FORMAT_LABEL: Record<string, string> = {
+  nota: 'Nota', post: 'Post', guion_audio: 'Guion de audio', guion_video: 'Guion de video',
+};
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+// Campos de forma libre (hoy solo `conversacion`): se leen como lista, no como JSON.
+function plainText(v: unknown): string {
+  if (Array.isArray(v)) return v.map(plainText).join(', ');
+  if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${plainText(x)}`).join('; ');
+  return String(v);
 }
 
 // Un solo state.radarPage para las 3 tablas (temas/competencia/fuentes): paginateRows
@@ -117,7 +138,7 @@ function scoreDetailBlock(topic: Topic): string {
     : '<p class="padmin-drawer-section-body">Sin CREA Score calculado todavía.</p>';
 
   return `<div style="margin-top:20px;padding-top:16px;border-top:0.5px solid var(--line-soft);">
-    <p class="padmin-drawer-eyebrow">CREA SCORE</p>
+    <p class="padmin-drawer-eyebrow">CREA Score</p>
     ${topic.crea_score != null ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">${scoreBadge(topic.crea_score)}<span style="font-size:12px;color:var(--text-mute);">Banda ${esc(SCORE_BAND_LABEL[band.className])} — ordena, nunca oculta.</span></div>` : ''}
     ${rows}
   </div>`;
@@ -132,7 +153,18 @@ const ANALYSIS_LEVEL_COST: Record<1 | 2 | 3, string> = { 1: 'Costo bajo', 2: 'Co
 // distinto, nunca mezclado campo a campo con lo de verificación.
 function analysisSection(topic: Topic): string {
   const analyses = state.radarAnalysisByTopic[topic.id];
-  const latest: EditorialAnalysis | null = analyses && analyses.length ? analyses[0] : null;
+  // undefined = cargando, null = falló la carga. Sin botones de nivel en ambos casos:
+  // cuestan dinero y todavía no se sabe si el análisis ya existe.
+  if (!analyses) {
+    return `<div style="margin-top:20px;padding-top:16px;border-top:0.5px solid var(--line-soft);">
+      <p class="padmin-drawer-eyebrow" style="color:var(--accent-text);">Análisis editorial · Motor CREA</p>
+      ${analyses === null
+        ? `<p class="padmin-drawer-section-body" role="alert">No se pudo cargar el análisis.</p>
+          <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="open-radar" data-id="${topic.id}">Reintentar</button>`
+        : '<p class="padmin-drawer-section-body">Cargando análisis…</p>'}
+    </div>`;
+  }
+  const latest: EditorialAnalysis | null = analyses.length ? analyses[0] : null;
   const busy = state.radarAnalysisBusy;
 
   const buttons = ([1, 2, 3] as const).map((level) => {
@@ -143,7 +175,7 @@ function analysisSection(topic: Topic): string {
 
   if (!latest) {
     return `<div style="margin-top:20px;padding-top:16px;border-top:0.5px solid var(--line-soft);">
-      <p class="padmin-drawer-eyebrow" style="color:var(--accent-text);">ANÁLISIS EDITORIAL · MOTOR CREA</p>
+      <p class="padmin-drawer-eyebrow" style="color:var(--accent-text);">Análisis editorial · Motor CREA</p>
       <p class="padmin-drawer-section-body">Sin análisis editorial todavía.</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">${buttons}</div>
       ${costLegend}
@@ -154,37 +186,45 @@ function analysisSection(topic: Topic): string {
     ? `<ul style="margin:0 0 12px;padding-left:18px;">${latest.que_paso.hechos.map((h) => `<li style="font-size:12px;color:var(--text-2);margin-bottom:2px;">${esc(h)}</li>`).join('')}</ul>`
     : '';
   const datosHtml = latest.datos && latest.datos.length
-    ? `<p class="padmin-drawer-section-title">QUÉ DICEN LOS DATOS</p><ul style="margin:0 0 12px;padding-left:18px;">${latest.datos.map((d) => `<li style="font-size:12px;color:var(--text-2);margin-bottom:2px;"><b>${esc(d.label)}:</b> ${esc(d.value)}${d.source ? ` (${esc(d.source)})` : ''}</li>`).join('')}</ul>`
+    ? `<p class="padmin-drawer-section-title">Qué dicen los datos</p><ul style="margin:0 0 12px;padding-left:18px;">${latest.datos.map((d) => `<li style="font-size:12px;color:var(--text-2);margin-bottom:2px;"><b>${esc(d.label)}:</b> ${esc(d.value)}${d.source ? ` (${esc(d.source)})` : ''}</li>`).join('')}</ul>`
     : '';
   const implicacionesHtml = latest.implicaciones && latest.implicaciones.length
-    ? `<p class="padmin-drawer-section-title">IMPLICACIONES</p><ul style="margin:0 0 12px;padding-left:18px;">${latest.implicaciones.map((i) => `<li style="font-size:12px;color:var(--text-2);margin-bottom:2px;">${esc(i)}</li>`).join('')}</ul>`
+    ? `<p class="padmin-drawer-section-title">Implicaciones</p><ul style="margin:0 0 12px;padding-left:18px;">${latest.implicaciones.map((i) => `<li style="font-size:12px;color:var(--text-2);margin-bottom:2px;">${esc(i)}</li>`).join('')}</ul>`
     : '';
 
   return `<div style="margin-top:20px;padding-top:16px;border-top:0.5px solid var(--line-soft);">
-    <p class="padmin-drawer-eyebrow" style="color:var(--accent-text);">ANÁLISIS EDITORIAL · MOTOR CREA</p>
-    ${latest.que_paso && latest.que_paso.resumen ? `<p class="padmin-drawer-section-title">QUÉ PASÓ</p><p class="padmin-drawer-section-body">${esc(latest.que_paso.resumen)}</p>` : ''}
+    <p class="padmin-drawer-eyebrow" style="color:var(--accent-text);">Análisis editorial · Motor CREA</p>
+    ${latest.que_paso && latest.que_paso.resumen ? `<p class="padmin-drawer-section-title">Qué pasó</p><p class="padmin-drawer-section-body">${esc(latest.que_paso.resumen)}</p>` : ''}
     ${hechosHtml}
-    ${latest.por_que_importa ? `<p class="padmin-drawer-section-title">POR QUÉ IMPORTA</p><p class="padmin-drawer-section-body">${esc(latest.por_que_importa)}</p>` : ''}
-    ${latest.contexto ? `<p class="padmin-drawer-section-title">CONTEXTO</p><p class="padmin-drawer-section-body">${esc(latest.contexto)}</p>` : ''}
+    ${latest.por_que_importa ? `<p class="padmin-drawer-section-title">Por qué importa</p><p class="padmin-drawer-section-body">${esc(latest.por_que_importa)}</p>` : ''}
+    ${latest.contexto ? `<p class="padmin-drawer-section-title">Contexto</p><p class="padmin-drawer-section-body">${esc(latest.contexto)}</p>` : ''}
     ${datosHtml}
     ${implicacionesHtml}
-    <p class="padmin-drawer-section-title">QUÉ SE ESTÁ DICIENDO</p><p class="padmin-drawer-section-body">${latest.conversacion ? esc(JSON.stringify(latest.conversacion)) : 'Sin datos — pendiente de la investigación de Conversación Digital (punto 13).'}</p>
-    ${latest.pendientes ? `<p class="padmin-drawer-section-title">QUÉ NO SABEMOS</p><p class="padmin-drawer-section-body">${esc(latest.pendientes)}</p>` : ''}
-    ${latest.para_el_ciudadano ? `<p class="padmin-drawer-section-title">QUÉ NECESITA SABER EL CIUDADANO</p><p class="padmin-drawer-section-body">${esc(latest.para_el_ciudadano)}</p>` : ''}
-    ${latest.relevancia_perote ? `<p class="padmin-drawer-section-title">RELEVANCIA PARA PEROTE</p><p class="padmin-drawer-section-body">${esc(latest.relevancia_perote)}</p>` : ''}
+    <p class="padmin-drawer-section-title">Qué se está diciendo</p>${latest.conversacion
+      ? `<ul class="padmin-drawer-section-body" style="padding-left:18px;">${(typeof latest.conversacion === 'object' ? Object.entries(latest.conversacion).map(([k, v]) => `${k}: ${plainText(v)}`) : [plainText(latest.conversacion)]).map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`
+      : '<p class="padmin-drawer-section-body">Sin datos todavía.</p>'}
+    ${latest.pendientes ? `<p class="padmin-drawer-section-title">Qué no sabemos</p><p class="padmin-drawer-section-body">${esc(latest.pendientes)}</p>` : ''}
+    ${latest.para_el_ciudadano ? `<p class="padmin-drawer-section-title">Qué necesita saber el ciudadano</p><p class="padmin-drawer-section-body">${esc(latest.para_el_ciudadano)}</p>` : ''}
+    ${latest.relevancia_perote ? `<p class="padmin-drawer-section-title">Relevancia para Perote</p><p class="padmin-drawer-section-body">${esc(latest.relevancia_perote)}</p>` : ''}
     <p style="font-size:11px;color:var(--text-mute);margin:0 0 10px;">${esc(ANALYSIS_LEVEL_LABEL[latest.analysis_level])} · ${esc(latest.model || '—')} · ${esc(relativeTime(latest.created_at))}${analyses && analyses.length > 1 ? ` · ${analyses.length} análisis en el historial` : ''}</p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">${buttons}</div>
     ${costLegend}
   </div>`;
 }
 
+// También busca en los resultados de Radar manual: ese tema puede no estar en la
+// lista de Temas (filtros activos o lista todavía cargando).
+function findTopic(id: number): Topic | undefined {
+  return (state.data.topics || []).find((t: Topic) => t.id === id)
+    || state.radarManualResult?.topics.find((t) => t.id === id);
+}
+
 function renderRadarDetail(): string {
   if (state.selectedRadarId == null) return '';
-  const topics = state.data.topics || [];
-  const topic = topics.filter((r: Topic) => r.id === state.selectedRadarId)[0];
+  const topic = findTopic(state.selectedRadarId);
   if (!topic) return '';
 
-  const conf = topic.confidence != null ? `${Math.round(Number(topic.confidence))} / 100 de confianza` : 'Sin score de confianza';
+  const conf = topic.confidence != null ? `${Math.round(Number(topic.confidence))} / 100 de confianza` : 'Sin confianza calculada';
   const evidence = evidenceList(topic);
   const flags = Array.isArray(topic.risk_flags) ? topic.risk_flags : [];
   const sourceCount = topic.source_count != null ? topic.source_count : evidence.length || null;
@@ -192,7 +232,7 @@ function renderRadarDetail(): string {
   const evidenceHtml = evidence.length
     ? evidence.map((ev) => {
       const label = esc(ev.label || 'Fuente');
-      const meta = [ev.kind, ev.url].filter(Boolean).map(String).join(' · ');
+      const meta = [EVIDENCE_KIND_LABEL[String(ev.kind)] || ev.kind, ev.url].filter(Boolean).map(String).join(' · ');
       const tags = [
         ev.supports ? badge('sin_evaluar', String(ev.supports)) : '',
         ev.reliable === true ? badge('verified', 'Confiable') : '',
@@ -208,11 +248,11 @@ function renderRadarDetail(): string {
         ${tags}
       </div>`;
     }).join('')
-    : '<p class="padmin-drawer-section-body">Sin evidencia registrada (topics detectados antes de la ficha de verificación).</p>';
+    : '<p class="padmin-drawer-section-body">Sin evidencia registrada: el tema se detectó antes de que existiera esta ficha.</p>';
 
   const flagsHtml = flags.length
     ? flags.map((f) =>
-      `<div style="display:flex;gap:8px;align-items:center;border-left:3px solid var(--accent);background:var(--accent-soft);padding:8px 10px;font-size:12px;color:var(--accent-text);margin:6px 0;border-radius:0 4px 4px 0;">${icon('alert', { size: 13, style: 'flex-shrink:0;' })} ${esc(riskFlagText(f))}</div>`
+      `<div style="display:flex;gap:8px;align-items:center;background:var(--accent-soft);padding:8px 10px;font-size:12px;color:var(--accent-text);margin:6px 0;border-radius:4px;">${icon('alert', { size: 13, style: 'flex-shrink:0;' })} ${esc(riskFlagText(f))}</div>`
     ).join('')
     : (topic.verification_status
       ? '<p class="padmin-drawer-section-body" style="color:var(--brand);display:flex;align-items:center;gap:4px;">' + icon('check', { size: 13 }) + ' Sin señales de riesgo registradas.</p>'
@@ -222,43 +262,43 @@ function renderRadarDetail(): string {
     <div class="padmin-overlay-bg" data-action="close-radar"></div>
     <div class="padmin-drawer" role="dialog" aria-modal="true" aria-label="Ficha de verificación: ${esc(topic.title)}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;">
-        <p class="padmin-drawer-eyebrow">FICHA DE VERIFICACIÓN · RADAR</p>
-        <button type="button" class="padmin-drawer-close" data-action="close-radar">&times;</button>
+        <p class="padmin-drawer-eyebrow">Ficha de verificación · RADAR</p>
+        <button type="button" class="padmin-drawer-close padmin-radar-close" aria-label="Cerrar" data-action="close-radar">&times;</button>
       </div>
-      <h2 style="font-size:16px;font-weight:600;color:var(--text);margin:0 0 12px;line-height:1.35;">${esc(topic.title)}</h2>
+      <h2 class="padmin-titular" style="font-size:16px;color:var(--text);margin:0 0 12px;">${esc(topic.title)}</h2>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center;">
         ${verificationBadge(topic.verification_status)}
         <span class="padmin-t-small">${esc(conf)}</span>
-        <span class="padmin-t-small">Workflow: <b style="color:var(--text);">${esc(topic.status)}</b></span>
+        <span class="padmin-t-small">Estado: <b style="color:var(--text);">${esc(topic.status)}</b></span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px;">
-        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);text-transform:uppercase;">Evidencia</span><b style="display:block;margin-top:4px;font-size:14px;">${sourceCount != null ? esc(String(sourceCount)) + ' fuente(s)' : '—'}</b></div>
-        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);text-transform:uppercase;">Interés</span><b style="display:block;margin-top:4px;font-size:14px;">${topic.mentions}</b></div>
-        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);text-transform:uppercase;">Fuente canal</span><b style="display:block;margin-top:4px;font-size:14px;">${esc(topic.source || '—')}</b></div>
-        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);text-transform:uppercase;">Confianza</span><b style="display:block;margin-top:4px;font-size:14px;">${topic.confidence != null ? esc(String(Math.round(Number(topic.confidence)))) : '—'}</b></div>
+        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);">Evidencia</span><b style="display:block;margin-top:4px;font-size:14px;">${sourceCount != null ? esc(String(sourceCount)) + ' fuente(s)' : '—'}</b></div>
+        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);">Interés</span><b style="display:block;margin-top:4px;font-size:14px;">${topic.mentions}</b></div>
+        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);">Fuente</span><b style="display:block;margin-top:4px;font-size:14px;">${esc(topic.source || '—')}</b></div>
+        <div style="padding:10px;background:var(--bg-soft,#f8faf7);border-radius:6px;"><span style="display:block;font-size:10px;color:var(--text-mute);">Confianza</span><b style="display:block;margin-top:4px;font-size:14px;">${topic.confidence != null ? esc(String(Math.round(Number(topic.confidence)))) : '—'}</b></div>
       </div>
       ${provenanceBlock(topic)}
-      ${topic.known_facts ? `<p class="padmin-drawer-section-title">QUÉ SE SABE</p><p class="padmin-drawer-section-body">${esc(topic.known_facts)}</p>` : ''}
-      ${topic.unknown_facts ? `<p class="padmin-drawer-section-title">QUÉ NO SE SABE</p><p class="padmin-drawer-section-body">${esc(topic.unknown_facts)}</p>` : ''}
-      <p class="padmin-drawer-section-title">EVIDENCIA Y FUENTES</p>${evidenceHtml}
-      <p class="padmin-drawer-section-title">SEÑALES DE RIESGO</p>${flagsHtml}
-      ${topic.editorial_decision ? `<p class="padmin-drawer-section-title">DECISIÓN EDITORIAL</p><p class="padmin-drawer-section-body">${esc(topic.editorial_decision)}</p>` : ''}
-      <p class="padmin-drawer-section-title">ANTECEDENTES</p><p class="padmin-drawer-section-body">${esc(topic.antecedentes || 'Sin datos.')}</p>
-      <p class="padmin-drawer-section-title">ACTORES INVOLUCRADOS</p><p class="padmin-drawer-section-body">${esc(topic.actores || 'Sin datos.')}</p>
-      <p class="padmin-drawer-section-title">ÁNGULOS DE COBERTURA SUGERIDOS</p><p class="padmin-drawer-section-body">${esc(topic.angulos || 'Sin datos.')}</p>
-      <p class="padmin-drawer-section-title">POTENCIAL DE AUDIENCIA</p><p class="padmin-drawer-section-body" style="margin-bottom:0;">${esc(topic.audiencia || 'Sin datos.')}</p>
+      ${topic.known_facts ? `<p class="padmin-drawer-section-title">Qué se sabe</p><p class="padmin-drawer-section-body">${esc(topic.known_facts)}</p>` : ''}
+      ${topic.unknown_facts ? `<p class="padmin-drawer-section-title">Qué no se sabe</p><p class="padmin-drawer-section-body">${esc(topic.unknown_facts)}</p>` : ''}
+      <p class="padmin-drawer-section-title">Evidencia y fuentes</p>${evidenceHtml}
+      <p class="padmin-drawer-section-title">Señales de riesgo</p>${flagsHtml}
+      ${topic.editorial_decision ? `<p class="padmin-drawer-section-title">Decisión editorial</p><p class="padmin-drawer-section-body">${esc(topic.editorial_decision)}</p>` : ''}
+      <p class="padmin-drawer-section-title">Antecedentes</p><p class="padmin-drawer-section-body">${esc(topic.antecedentes || 'Sin datos.')}</p>
+      <p class="padmin-drawer-section-title">Actores involucrados</p><p class="padmin-drawer-section-body">${esc(topic.actores || 'Sin datos.')}</p>
+      <p class="padmin-drawer-section-title">Ángulos de cobertura sugeridos</p><p class="padmin-drawer-section-body">${esc(topic.angulos || 'Sin datos.')}</p>
+      <p class="padmin-drawer-section-title">Potencial de audiencia</p><p class="padmin-drawer-section-body" style="margin-bottom:0;">${esc(topic.audiencia || 'Sin datos.')}</p>
       ${scoreDetailBlock(topic)}
       ${canManageRadar() ? analysisSection(topic) : ''}
       ${canManageRadar() ?
         `<div style="margin-top:20px;padding-top:16px;border-top:0.5px solid var(--line-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          ${topic.verification_status === 'risk' ? '<p style="width:100%;margin:0 0 8px;font-size:12px;color:var(--danger);">Riesgo alto: generar propuesta requiere confirmación explícita (force).</p>' : ''}
-          ${(topic.verification_status === 'checking' || topic.verification_status === 'signal') ? `<p style="width:100%;margin:0 0 8px;font-size:12px;color:var(--accent-text);">${topic.verification_status === 'checking' ? 'En verificación: se puede generar, pero conviene corroborar.' : 'Solo señal: la propuesta puede necesitar más research.'}</p>` : ''}
+          ${topic.verification_status === 'risk' ? '<p style="width:100%;margin:0 0 8px;font-size:12px;color:var(--danger);">Riesgo alto: se te pedirá confirmar antes de generar la propuesta.</p>' : ''}
+          ${(topic.verification_status === 'checking' || topic.verification_status === 'signal') ? `<p style="width:100%;margin:0 0 8px;font-size:12px;color:var(--accent-text);">${topic.verification_status === 'checking' ? 'En verificación: se puede generar, pero conviene corroborar.' : 'Solo señal: la propuesta puede necesitar más investigación.'}</p>` : ''}
           <div class="padmin-field" style="width:100%;margin:0 0 8px;">
-            <label class="padmin-t-small">Directriz editorial (opcional)</label>
-            <textarea id="proposal-directive-${topic.id}" placeholder="Ej: tono crítico, incluir versión ciudadana. Vacío = default de Configuración → Perfil." style="min-height:50px;font-size:12px;width:100%;box-sizing:border-box;"></textarea>
+            <label class="padmin-t-small" for="proposal-directive-${topic.id}">Directriz editorial (opcional)</label>
+            <textarea id="proposal-directive-${topic.id}" placeholder="Ej: tono crítico, incluir versión ciudadana. Si lo dejas vacío se usa la de Configuración → Perfil." style="min-height:50px;width:100%;box-sizing:border-box;"></textarea>
           </div>
-          <select id="proposal-format-${topic.id}" style="font-size:12px;border:0.5px solid var(--line-soft);border-radius:6px;padding:6px 8px;background:#fff;">
-            ${['nota', 'post', 'guion_audio', 'guion_video'].map((f) => `<option value="${f}">${f}</option>`).join('')}
+          <select id="proposal-format-${topic.id}" class="padmin-radar-select" aria-label="Formato de la propuesta">
+            ${Object.entries(PROPOSAL_FORMAT_LABEL).map(([f, label]) => `<option value="${f}">${label}</option>`).join('')}
           </select>
           <button type="button" class="padmin-btn padmin-btn-sm" data-action="generate-proposal-from-topic" data-id="${topic.id}" data-force-risk="${topic.verification_status === 'risk' ? '1' : '0'}" ${state.generatingProposal ? 'disabled' : ''}>
             ${state.generatingProposal ? 'Generando…' : (topic.verification_status === 'risk' ? `${icon('alert', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Forzar propuesta IA` : `${icon('sparkles', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Generar propuesta IA`)}
@@ -277,8 +317,7 @@ function renderRadarDetail(): string {
 function renderDiscardTopicsModal(): string {
   const ids = state.discardTopicIds;
   if (!ids || !ids.length) return '';
-  const topics = state.data.topics || [];
-  const titles = ids.map((id) => topics.find((t: Topic) => t.id === id)?.title).filter(Boolean) as string[];
+  const titles = ids.map((id) => findTopic(id)?.title).filter(Boolean) as string[];
   const label = ids.length === 1
     ? (titles[0] || 'este tema')
     : `${ids.length} temas seleccionados`;
@@ -287,8 +326,8 @@ function renderDiscardTopicsModal(): string {
     <div class="padmin-modal" role="dialog" aria-modal="true" aria-label="Descartar tema de RADAR">
       <p style="font-size:14px;font-weight:600;color:var(--text);margin:0 0 4px;">Descartar ${ids.length === 1 ? 'tema' : 'temas'}</p>
       <p style="font-size:12px;color:var(--text-mute);margin:0 0 16px;">${esc(label)}. No se puede deshacer.</p>
-      <label style="font-size:11px;color:var(--text-mute);display:block;margin-bottom:6px;">Motivo del descarte</label>
-      <select id="discard-reason-code" style="width:100%;border:0.5px solid var(--line-soft);border-radius:6px;background:var(--bg-admin);margin-bottom:16px;padding:8px;font:inherit;font-size:12px;box-sizing:border-box;">${reasonSelectOptions()}</select>
+      <label for="discard-reason-code" style="font-size:11px;color:var(--text-mute);display:block;margin-bottom:6px;">Motivo del descarte</label>
+      <select id="discard-reason-code" class="padmin-radar-select" style="width:100%;margin-bottom:16px;padding:8px;box-sizing:border-box;">${reasonSelectOptions()}</select>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
         <button type="button" class="padmin-btn-outline" data-action="close-discard-topics">Cancelar</button>
         <button type="button" class="padmin-btn padmin-btn-danger" data-action="confirm-discard-topics">Confirmar descarte</button>
@@ -304,7 +343,7 @@ export function renderRadar(): string {
     { id: 'competencia', label: 'Competencia', iconName: 'users' as const },
     { id: 'fuentes', label: 'Fuentes', iconName: 'externalLink' as const },
   ].map((t) =>
-    `<button type="button" class="padmin-tab${state.radarTab === t.id ? ' active' : ''}"${state.radarTab === t.id ? ' aria-current="true"' : ''} data-action="set-radar-tab" data-tab="${t.id}">${icon(t.iconName, { size: 13, style: 'vertical-align:-2px;margin-right:4px;' })}${t.label}</button>`
+    `<button type="button" class="padmin-tab${state.radarTab === t.id ? ' active' : ''}"${state.radarTab === t.id ? ' aria-current="true"' : ''} data-action="set-radar-tab" data-tab="${t.id}" data-id="${t.id}">${icon(t.iconName, { size: 13, style: 'vertical-align:-2px;margin-right:4px;' })}${t.label}</button>`
   ).join('') + '</div>';
   const body = state.radarTab === 'manual'
     ? renderRadarManual()
@@ -318,6 +357,8 @@ export function renderRadar(): string {
     <p class="padmin-lede">Señales detectadas y evaluadas. Solo los temas verificables deberían pasar al flujo editorial.</p>
     ${tabs}
     ${body}
+    ${renderRadarDetail()}
+    ${renderDiscardTopicsModal()}
   </div>`;
 }
 
@@ -351,23 +392,9 @@ function renderRadarManual(): string {
   const foundTopics = result && Array.isArray(result.topics) ? result.topics : [];
 
   return `<div>
-    <!-- Tarjeta explicativa de Rate Limit y Costo -->
-    <div class="padmin-card padmin-radar-block" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px;">
-      <div>
-        <span class="padmin-radar-calibration-label">MOTOR DE BÚSQUEDA</span>
-        <p style="font-size:13px;font-weight:600;color:var(--text);margin:4px 0 2px;">Perplexity Sonar Pro</p>
-        <p style="font-size:11px;color:var(--text-mute);margin:0;">Búsqueda profunda en web viva con citación de fuentes.</p>
-      </div>
-      <div>
-        <span class="padmin-radar-calibration-label">LÍMITE DE TASA (RATE LIMIT)</span>
-        <p style="font-size:13px;font-weight:600;color:var(--brand);margin:4px 0 2px;">Máx 10 consultas / 10 min</p>
-        <p style="font-size:11px;color:var(--text-mute);margin:0;">Protección contra sobreuso o llamadas accidentales.</p>
-      </div>
-      <div>
-        <span class="padmin-radar-calibration-label">COSTO ESTIMADO</span>
-        <p style="font-size:13px;font-weight:600;color:var(--text);margin:4px 0 2px;">~$0.005 USD / consulta</p>
-        <p style="font-size:11px;color:var(--text-mute);margin:0;">Aprox. $0.10 MXN por escaneo completo.</p>
-      </div>
+    <!-- El límite es el de radarAiLimiter en el API: lo comparten escaneos y análisis. -->
+    <div class="padmin-card padmin-radar-block">
+      <p class="padmin-t-mute" style="margin:0;">Límite: 10 escaneos o análisis de temas cada 10 minutos por persona (se cuentan juntos). Usan servicios de pago.</p>
     </div>
 
     <!-- Layout de dos columnas: formulario a la izquierda y resultados inmediatos a la derecha -->
@@ -376,25 +403,25 @@ function renderRadarManual(): string {
       <div>
         <div class="padmin-card" style="padding:20px;margin-bottom:16px;">
           <p class="padmin-section-title" style="margin-bottom:6px;">Parámetros de escaneo manual</p>
-          <p class="padmin-t-hint" style="margin-bottom:18px;">Configura los filtros temáticos y geográficos para que el agente rastree temas específicos con scoring de verificación.</p>
+          <p class="padmin-t-hint" style="margin-bottom:18px;">Elige tema, zona y periodo. Cada resultado trae su nivel de confianza.</p>
 
           <form data-action="run-radar-manual">
             <div class="padmin-field" style="margin-bottom:14px;">
-              <label style="font-weight:600;">Tema o palabra clave específica <span style="color:var(--danger);">* (Requerido)</span></label>
+              <label for="rm-topic" style="font-weight:600;">Tema o palabra clave específica <span style="color:var(--danger);">* (Requerido)</span></label>
               <input id="rm-topic" type="text" required placeholder="Ej. corte de agua, obras en libramiento, festival de la nieve, hospital civil…" style="width:100%;box-sizing:border-box;">
-              <p class="padmin-row-meta" style="margin:4px 0 0;">Ingresa el término o suceso que deseas que el agente investigue en la web.</p>
+              <p class="padmin-row-meta" style="margin:4px 0 0;">Escribe el tema o suceso que quieres buscar.</p>
             </div>
 
             <div class="padmin-editor-grid2" style="gap:14px;margin-bottom:14px;">
               <div class="padmin-field" style="margin:0;">
-                <label>Zona o Cobertura</label>
+                <label for="rm-zone">Zona o cobertura</label>
                 <select id="rm-zone" style="width:100%;box-sizing:border-box;">
                   ${zones.map((z) => `<option value="${esc(z.id)}"${z.id === 'Perote, Veracruz' ? ' selected' : ''}>${esc(z.label)}</option>`).join('')}
                 </select>
               </div>
 
               <div class="padmin-field" style="margin:0;">
-                <label>Categoría</label>
+                <label for="rm-category">Categoría</label>
                 <select id="rm-category" style="width:100%;box-sizing:border-box;">
                   ${categories.map((c) => `<option value="${esc(c.id)}"${c.id === 'general' ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
                 </select>
@@ -403,14 +430,14 @@ function renderRadarManual(): string {
 
             <div class="padmin-editor-grid2" style="gap:14px;margin-bottom:18px;">
               <div class="padmin-field" style="margin:0;">
-                <label>Ventana de tiempo</label>
+                <label for="rm-timeframe">Ventana de tiempo</label>
                 <select id="rm-timeframe" style="width:100%;box-sizing:border-box;">
                   ${timeframes.map((tf) => `<option value="${esc(tf.id)}"${tf.id === '24h' ? ' selected' : ''}>${esc(tf.label)}</option>`).join('')}
                 </select>
               </div>
 
               <div class="padmin-field" style="margin:0;">
-                <label>Fuentes específicas (opcional)</label>
+                <label for="rm-sources">Fuentes específicas (opcional)</label>
                 <input id="rm-sources" type="text" placeholder="Ej. Al Calor Político, RTV…" style="width:100%;box-sizing:border-box;">
               </div>
             </div>
@@ -418,7 +445,7 @@ function renderRadarManual(): string {
             ${state.errorMsg ? `<div style="padding:10px 14px;background:var(--danger-soft);border:0.5px solid var(--danger);border-radius:6px;margin-bottom:14px;"><p style="font-size:12px;color:var(--danger);margin:0;">${esc(state.errorMsg)}</p></div>` : ''}
 
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-              <button type="button" class="padmin-btn padmin-btn-brand" data-action="run-radar-manual" ${state.radarBusy || !canManage ? 'disabled' : ''}>
+              <button type="submit" class="padmin-btn padmin-btn-brand" ${state.radarBusy || !canManage ? 'disabled' : ''}>
                 ${state.radarBusy ? 'Escaneando con IA en vivo…' : `${icon('sparkles', { size: 14, style: 'vertical-align:-2px;margin-right:4px;' })} Ejecutar escaneo en vivo`}
               </button>
             </div>
@@ -429,11 +456,11 @@ function renderRadarManual(): string {
         <div class="padmin-card" style="padding:16px 20px;">
           <p class="padmin-section-title" style="margin-bottom:10px;">Plantillas de búsqueda rápida</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="servicios publicos agua luz basura" data-category="seguridad">💧 Servicios y Agua</button>
-            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="seguridad policia accidentes proteccion civil" data-category="seguridad">🚨 Seguridad y Vialidad</button>
-            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="cabildo ayuntamiento presidente municipal obras" data-category="politica">🏛 Gobierno y Obras</button>
-            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="turismo eventos culturales feria" data-category="cultura">🎭 Cultura y Turismo</button>
-            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="frio heladas frente frio cofre de perote" data-category="clima">❄️ Clima y Cofre</button>
+            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="servicios publicos agua luz basura" data-category="general">Servicios y Agua</button>
+            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="seguridad policia accidentes proteccion civil" data-category="seguridad">Seguridad y Vialidad</button>
+            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="cabildo ayuntamiento presidente municipal obras" data-category="politica">Gobierno y Obras</button>
+            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="turismo eventos culturales feria" data-category="cultura">Cultura y Turismo</button>
+            <button type="button" class="padmin-chip" data-action="apply-radar-preset" data-topic="frio heladas frente frio cofre de perote" data-category="clima">Clima y Cofre</button>
           </div>
         </div>
       </div>
@@ -448,8 +475,8 @@ function renderRadarManual(): string {
 
           ${state.radarBusy ? `
             <div style="padding:32px 16px;text-align:center;">
-              <p style="font-size:14px;color:var(--text);font-weight:500;margin-bottom:6px;">Consultando Perplexity Sonar Pro…</p>
-              <p style="font-size:12px;color:var(--text-mute);margin:0;">Rastreando publicaciones recientes, validando hechos y calculando score de confianza.</p>
+              <p style="font-size:14px;color:var(--text);font-weight:500;margin-bottom:6px;">Buscando temas…</p>
+              <p style="font-size:12px;color:var(--text-mute);margin:0;">Revisando publicaciones recientes y calculando la confianza de cada tema.</p>
             </div>
           ` : (foundTopics.length ? `
             <div style="display:flex;flex-direction:column;gap:12px;">
@@ -457,14 +484,14 @@ function renderRadarManual(): string {
                 const sub = t.known_facts ? esc(t.known_facts.slice(0, 110)) + (t.known_facts.length > 110 ? '…' : '') : '';
                 return `<div style="border:0.5px solid var(--line-soft);border-radius:8px;padding:14px;background:var(--bg-admin);">
                   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">
-                    <p style="font-size:13px;font-weight:600;color:var(--text);margin:0;line-height:1.35;">${esc(t.title)}</p>
+                    <p class="padmin-titular" style="font-size:13px;color:var(--text);margin:0;">${esc(t.title)}</p>
                     ${confidenceBadge(t.confidence)}
                   </div>
                   ${sub ? `<p style="font-size:11px;color:var(--text-2);margin:0 0 8px;line-height:1.4;">${sub}</p>` : ''}
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:8px;border-top:0.5px solid var(--line-soft);">
                     <div style="display:flex;align-items:center;gap:6px;">
                       ${verificationBadge(t.verification_status)}
-                      <span style="font-size:11px;color:var(--text-mute);">${esc(t.source || 'Perplexity')}</span>
+                      <span style="font-size:11px;color:var(--text-mute);">${esc(t.source || '—')}</span>
                     </div>
                     <div style="display:flex;gap:4px;">
                       <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="open-radar" data-id="${t.id}" title="Ver ficha completa de evidencias">${icon('eye', { size: 11, style: 'vertical-align:-1px;margin-right:2px;' })} Ficha</button>
@@ -485,7 +512,7 @@ function renderRadarManual(): string {
           ` : `
             <div style="padding:32px 16px;text-align:center;border:1px dashed var(--line-soft);border-radius:8px;">
               <p style="font-size:13px;color:var(--text-mute);margin:0 0 6px;">Aún no has ejecutado una búsqueda manual.</p>
-              <p style="font-size:11px;color:var(--mute-2);margin:0;">Ingresa un tema en el formulario de la izquierda o haz clic en un preset para buscar en tiempo real.</p>
+              <p style="font-size:11px;color:var(--mute-2);margin:0;">Escribe un tema en el formulario o elige una plantilla.</p>
             </div>
           `))}
         </div>
@@ -522,39 +549,39 @@ function renderRadarFuentes(): string {
     <!-- Barra de resumen métrico de fuentes -->
     <div class="padmin-pipeline-metrics-bar" style="margin-bottom:16px;">
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">TOTAL FUENTES</span>
+        <span class="padmin-pipeline-metric-label">Total de fuentes</span>
         <span class="padmin-pipeline-metric-value">${sources.length}</span>
       </div>
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">ACTIVAS / MONITOREADAS</span>
+        <span class="padmin-pipeline-metric-label">Activas / monitoreadas</span>
         <span class="padmin-pipeline-metric-value" style="color:var(--brand);">${activeCount}</span>
       </div>
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">ALTA CONFIANZA</span>
+        <span class="padmin-pipeline-metric-label">Alta confianza</span>
         <span class="padmin-pipeline-metric-value" style="color:var(--text);">${highTrustCount}</span>
       </div>
       <div class="padmin-pipeline-metric-item">
-        <span class="padmin-pipeline-metric-label">CRITERIO EDITORIAL</span>
-        <span class="padmin-pipeline-metric-value" style="font-size:12px;font-weight:400;color:var(--text-mute);">Evidence con host alta sube confianza; baja penaliza.</span>
+        <span class="padmin-pipeline-metric-label">Criterio editorial</span>
+        <span class="padmin-pipeline-metric-value" style="font-size:12px;font-weight:400;color:var(--text-mute);">Una fuente de confianza alta sube la confianza del tema; una baja, la reduce.</span>
       </div>
     </div>
 
     <div class="padmin-card">
       <div class="padmin-table-head padmin-cols-fuentes">
-        <span>DOMINIO</span><span>ETIQUETA</span><span>TRUST</span><span>ESTADO</span><span>SALUD</span><span>NOTAS</span><span>ACCIONES</span>
+        <span>Dominio</span><span>Etiqueta</span><span>Confianza</span><span>Estado</span><span>Salud</span><span>Notas</span><span>Acciones</span>
       </div>
       ${sources.length ? pageItems.map((s: RadarSource) => `
         <div class="padmin-table-row padmin-radar-row padmin-cols-fuentes">
           <span style="font-size:13px;font-weight:600;color:var(--text);">${esc(s.domain)}</span>
           <span style="font-size:12px;color:var(--text);">${esc(s.label)}</span>
           <span>${trustBadge(s.trust)}</span>
-          ${badge(s.active ? 'activo' : 'inactivo', s.active ? 'Activa' : 'Off')}
+          ${badge(s.active ? 'activo' : 'inactivo', s.active ? 'Activa' : 'Inactiva')}
           <span>${sourceHealthCell(s.status, s.last_crawl_at, s.last_error)}</span>
           <span class="padmin-t-small">${esc(s.notes || '—')}</span>
           <span>${canManage
             ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="toggle-radar-source" data-id="${s.id}" data-active="${s.active ? 'true' : 'false'}">${s.active ? 'Desactivar' : 'Activar'}</button>`
             : '—'}</span>
-        </div>`).join('') : '<div class="padmin-row"><p class="padmin-row-meta">Sin fuentes. Corré la migración 035 o agregá dominios vía API.</p></div>'}
+        </div>`).join('') : '<div class="padmin-row"><p class="padmin-row-meta">Todavía no hay fuentes registradas. Pide a quien administra el sistema que las dé de alta.</p></div>'}
     </div>
     ${radarPager(page, totalPages, sources.length)}
   </div>`;
@@ -582,9 +609,9 @@ function renderRadarCompetencia(): string {
   return `<div>
     <div class="padmin-card padmin-pipeline-action-bar" style="margin-bottom:16px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span style="font-size:11px;font-weight:600;color:var(--text-mute);">ORDENAR POR:</span>
-        <button type="button" class="padmin-chip${sortMode === 'fecha' ? ' active' : ''}" data-action="set-radar-competitor-sort" data-value="fecha">Más recientes</button>
-        <button type="button" class="padmin-chip${sortMode === 'engagement' ? ' active' : ''}" data-action="set-radar-competitor-sort" data-value="engagement">Mayor interacción</button>
+        <span style="font-size:11px;font-weight:600;color:var(--text-mute);">Ordenar por:</span>
+        <button type="button" class="padmin-chip${sortMode === 'fecha' ? ' active' : ''}" aria-pressed="${sortMode === 'fecha'}" data-action="set-radar-competitor-sort" data-value="fecha" data-id="fecha">Más recientes</button>
+        <button type="button" class="padmin-chip${sortMode === 'engagement' ? ' active' : ''}" aria-pressed="${sortMode === 'engagement'}" data-action="set-radar-competitor-sort" data-value="engagement" data-id="engagement">Mayor interacción</button>
       </div>
       ${canManage ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <button type="button" class="padmin-btn padmin-btn-sm padmin-btn-outline" data-action="detect-competitors-fb" ${state.competitorsBusy ? 'disabled' : ''}>${state.competitorsBusy ? 'Escaneando…' : `${icon('facebook', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Escanear Facebook`}</button>
@@ -594,13 +621,13 @@ function renderRadarCompetencia(): string {
     </div>
 
     <div class="padmin-card">
-      <div class="padmin-table-head padmin-cols-competencia"><span>CUENTA</span><span>PUBLICACIÓN</span><span>FECHA</span><span>INTERACCIONES</span><span>ESTADO</span><span>ACCIONES</span></div>
+      <div class="padmin-table-head padmin-cols-competencia"><span>Cuenta</span><span>Publicación</span><span>Fecha</span><span>Interacciones</span><span>Estado</span><span>Acciones</span></div>
       ${sortedPosts.length ? pageItems.map((p: CompetitorPost) => {
         const inter = (p.reactions || 0) + (p.comments || 0) + (p.shares || 0);
         const text = String(p.post_text || '—');
         const safeUrl = safeHttpUrl(p.post_url);
         return `<div class="padmin-table-row padmin-radar-row padmin-cols-competencia">
-          <div style="min-width:0;"><p class="padmin-row-title">${esc(p.source_account || '—')}</p><p class="padmin-row-meta" style="text-transform:uppercase;">${esc(p.source_platform || '')}</p></div>
+          <div style="min-width:0;"><p class="padmin-row-title">${esc(p.source_account || '—')}</p><p class="padmin-row-meta" style="text-transform:capitalize;">${esc(p.source_platform || '')}</p></div>
           <div style="min-width:0;"><span class="padmin-radar-post-text" title="${esc(text)}">${esc(text.slice(0, 160))}${text.length > 160 ? '…' : ''}</span>
             ${safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--brand);text-decoration:none;margin-top:2px;">${icon('externalLink', { size: 10 })} Ver post original</a>` : ''}</div>
           <span class="padmin-t-small">${p.post_date ? new Date(p.post_date).toLocaleDateString('es-MX') : '—'}</span>
@@ -640,7 +667,7 @@ function renderSummary(): string {
   const n = (key: string): number | string => (summary ? (summary.by_verification[key] || 0) : '—');
   const card = (label: string, count: number | string, hint: string, tone: string) =>
     `<div style="background:var(--surface);border:0.5px solid var(--line-soft);border-radius:7px;padding:12px 14px;">
-      <span style="font-size:10px;color:var(--text-mute);text-transform:uppercase;letter-spacing:0.04em;">${esc(label)}</span>
+      <span style="font-size:10px;color:var(--text-mute);">${esc(label)}</span>
       <b style="display:block;font-size:22px;margin-top:4px;color:${tone};">${count}</b>
       <p style="margin:4px 0 0;font-size:11px;color:var(--text-mute);">${esc(hint)}</p>
     </div>`;
@@ -648,51 +675,55 @@ function renderSummary(): string {
     ${card('Verificados', n('verified'), 'Listos para propuesta', 'var(--brand)')}
     ${card('En verificación', n('checking'), 'Requieren evidencia', 'var(--accent-text)')}
     ${card('Riesgo alto', n('risk'), 'Rumor o fuente débil', 'var(--danger)')}
-    ${card('Sin evaluar', n('none'), 'Legacy o pre-scoring', 'var(--text)')}
+    ${card('Sin evaluar', n('none'), 'Todavía sin revisar', 'var(--text)')}
   </div>`;
 }
 
+// Los plegables siguen como estaban entre repintados: render() arma el HTML antes de
+// reemplazar el DOM, así que aquí todavía se lee el anterior.
+function isOpen(id: string): boolean {
+  return !!(document.getElementById(id) as HTMLDetailsElement | null)?.open;
+}
+
 function renderCalibration(stats: RadarStats | null): string {
+  const fold = (title: string, content: string) =>
+    `<details id="radar-calibration" class="padmin-radar-block padmin-radar-fold"${isOpen('radar-calibration') ? ' open' : ''}><summary>${title}</summary>${content}</details>`;
   if (!stats) {
     if (state.radarStatsError) {
-      return `<div class="padmin-radar-block" style="color:var(--danger);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span>Calibración: ${esc(state.radarStatsError)}</span>
+      return fold('Calibración (no se pudo cargar)', `<div style="color:var(--danger);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span>${esc(state.radarStatsError)}</span>
         <button type="button" class="padmin-chip" data-action="retry-radar-stats">Reintentar</button>
-      </div>`;
+      </div>`);
     }
-    return `<div class="padmin-radar-block" style="color:var(--text-mute);">Calibración: cargando stats…</div>`;
+    return fold('Calibración', '<p class="padmin-t-mute" style="margin:0;">Cargando…</p>');
   }
   const days = state.radarStatsDays || stats.days;
   const bs = stats.topics.by_status || {};
-  const pill = (key: string, label: string, tone: string) => {
+  const pill = (key: string, tone: string) => {
     const row = bs[key];
     const st = statusStyle(tone);
     const count = row ? row.count : 0;
-    const detail = row ? `${row.pct}%${row.avg_confidence != null ? ` · conf ${row.avg_confidence}` : ''}` : '';
-    return `<span class="padmin-radar-pill" style="background:${st.bg};color:${st.color};">${esc(label)} ${count}${detail ? `<span>(${esc(detail)})</span>` : ''}</span>`;
+    const detail = row ? `${row.pct}%${row.avg_confidence != null ? ` · confianza ${row.avg_confidence}` : ''}` : '';
+    return `<span class="padmin-radar-pill" style="background:${st.bg};color:${st.color};">${esc(STATUS_LABEL[tone])} ${count}${detail ? `<span>(${esc(detail)})</span>` : ''}</span>`;
   };
   const dayChip = (d: number) =>
-    `<button type="button" class="padmin-chip${days === d ? ' active' : ''}" aria-pressed="${days === d}" aria-label="Ventana de ${d} días" data-action="set-radar-stats-days" data-value="${d}">${d}d</button>`;
-  const hints = (stats.hints || []).map((h) =>
-    `<li style="margin:4px 0;font-size:12px;color:var(--text-2);">${esc(h)}</li>`
-  ).join('');
-  return `<div class="padmin-radar-block">
+    `<button type="button" class="padmin-chip${days === d ? ' active' : ''}" aria-pressed="${days === d}" aria-label="Ventana de ${d} días" data-action="set-radar-stats-days" data-value="${d}" data-id="${d}">${d}d</button>`;
+  const { proposals, detection } = stats;
+  const hints = (stats.hints || []).map((h) => `<li style="margin:4px 0;font-size:12px;color:var(--text-2);">${esc(h)}</li>`).join('');
+  return fold('Calibración', `
     <div class="padmin-radar-calibration-head">
-      <span class="padmin-radar-calibration-label">Calibración</span>
       ${dayChip(7)}${dayChip(30)}
-      <span style="font-size:11px;color:var(--text-mute);margin-left:auto;">ventana ${stats.days}d · ${stats.topics.total} topics</span>
+      <span style="font-size:11px;color:var(--text-mute);margin-left:auto;">Últimos ${stats.days} días · ${plural(stats.topics.total, 'tema', 'temas')}</span>
     </div>
     <div class="padmin-radar-calibration-pills">
-      ${pill('verified', 'Verified', 'verified')}${pill('checking', 'Checking', 'checking')}${pill('signal', 'Signal', 'signal')}${pill('risk', 'Risk', 'risk')}
-      ${bs.unevaluated ? pill('unevaluated', 'Sin evaluar', 'sin_evaluar') : ''}
+      ${pill('verified', 'verified')}${pill('checking', 'checking')}${pill('signal', 'signal')}${pill('risk', 'risk')}
+      ${bs.unevaluated ? pill('unevaluated', 'sin_evaluar') : ''}
     </div>
     <p class="padmin-radar-calibration-meta">
-      Propuestas: ${stats.proposals.generated} ok · gate risk bloqueó ${stats.proposals.blocked_risk} · forced risk ${stats.proposals.forced_from_risk}
-      · Detect: ${stats.detection.runs} corridas, +${stats.detection.inserted} insert / ${stats.detection.upgraded} upgrade / ${stats.detection.skipped_similar} skip similar
-      · Fuentes activas: ${stats.sources.active}
+      ${plural(proposals.generated, 'propuesta generada', 'propuestas generadas')} · ${plural(proposals.blocked_risk, 'propuesta bloqueada', 'propuestas bloqueadas')} por riesgo · ${plural(proposals.forced_from_risk, 'generada', 'generadas')} pese al riesgo<br>
+      ${plural(detection.runs, 'búsqueda', 'búsquedas')}: ${plural(detection.inserted, 'tema nuevo', 'temas nuevos')}, ${plural(detection.upgraded, 'actualizado', 'actualizados')}, ${plural(detection.skipped_similar, 'repetido omitido', 'repetidos omitidos')} · ${plural(stats.sources.active, 'fuente activa', 'fuentes activas')}
     </p>
-    ${hints ? `<ul style="margin:8px 0 0;padding-left:18px;">${hints}</ul>` : ''}
-  </div>`;
+    ${hints ? `<ul style="margin:8px 0 0;padding-left:18px;">${hints}</ul>` : ''}`);
 }
 
 function classifySourceGroup(src: string): 'redes' | 'medios' | 'institucional' | 'otros' {
@@ -771,8 +802,9 @@ function renderRadarTemas(): string {
     { id: 'baja', label: 'Baja (<40)' },
   ];
 
+  // data-id: sin él, el foco salta al primer chip del grupo al repintar (focusKeyOf).
   const chip = (active: boolean, action: string, value: string, label: string) =>
-    `<button type="button" class="padmin-chip${active ? ' active' : ''}" aria-pressed="${active}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
+    `<button type="button" class="padmin-chip${active ? ' active' : ''}" aria-pressed="${active}" data-action="${action}" data-value="${esc(value)}" data-id="${esc(value)}">${esc(label)}</button>`;
 
   const workflowChips = workflowStatuses.map((st) => chip(state.radarStatus === st.id, 'set-radar-status', st.id, st.label)).join('');
   const verifyChips = verifications.map((v) => chip(state.radarVerification === v.id, 'set-radar-verification', v.id, v.label)).join('');
@@ -781,46 +813,49 @@ function renderRadarTemas(): string {
   const { pageItems, page, totalPages } = paginateRows(filteredTopics, state.radarPage);
   const allPageSelected = pageItems.length > 0 && pageItems.every((t) => selectedIds.includes(t.id));
 
-  return `${renderTodaySynthesis()}
-    ${renderSummary()}
-    ${renderCalibration(state.data.radarStats)}
-
-    <!-- Barra de búsqueda y acciones principales -->
-    <div class="padmin-card padmin-pipeline-action-bar" style="margin-bottom:12px;">
-      <div style="display:flex;align-items:center;gap:6px;flex:1;max-width:380px;min-width:220px;">
-        <input id="radar-search-input" type="search" placeholder="Buscar por tema o hechos conocidos…" value="${esc(state.radarSearch || '')}" style="width:100%;font-size:12px;padding:6px 10px;border-radius:6px;border:0.5px solid var(--line-soft);background:var(--bg-admin);color:var(--text);">
-        ${state.radarSearch ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="clear-radar-search" style="padding:4px 8px;">&times;</button>` : ''}
-      </div>
-
-      <!-- Selector agrupado de fuentes -->
+  // En teléfono los filtros y la fuente van plegados; en escritorio, todo a la vista.
+  const phone = !!window.matchMedia?.('(max-width: 640px)').matches;
+  const activeFilters = [state.radarVerification !== 'Todos', state.radarStatus !== 'Todos', confFilter !== 'todos', state.radarSource !== 'Todas'].filter(Boolean).length;
+  const sourceSelect = `
       <div style="display:flex;align-items:center;gap:6px;">
-        <label for="radar-source-select" style="font-size:11px;font-weight:600;color:var(--text-mute);">FUENTE:</label>
-        <select id="radar-source-select" data-action="set-radar-source" style="font-size:12px;padding:5px 8px;border-radius:6px;border:0.5px solid var(--line-soft);background:var(--bg-admin);color:var(--text);max-width:200px;">
+        <label for="radar-source-select" style="font-size:11px;font-weight:600;color:var(--text-mute);">Fuente:</label>
+        <select id="radar-source-select" class="padmin-radar-select" style="max-width:200px;">
           ${Object.entries(sourcesByGroup).map(([groupName, groupSources]) => {
             if (!groupSources.length) return '';
             if (groupName === 'Todas') return `<option value="Todas"${state.radarSource === 'Todas' ? ' selected' : ''}>Todas las fuentes</option>`;
             return `<optgroup label="${esc(groupName)}">${groupSources.map((s) => `<option value="${esc(s)}"${state.radarSource === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`;
           }).join('')}
         </select>
-      </div>
+      </div>`;
 
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+  return `${renderTodaySynthesis()}
+    ${renderSummary()}
+
+    <!-- Barra de búsqueda y acciones principales -->
+    <div class="padmin-card padmin-pipeline-action-bar" style="margin-bottom:12px;">
+      <div style="display:flex;align-items:center;gap:6px;flex:1;max-width:380px;min-width:220px;">
+        <input id="radar-search-input" type="search" class="padmin-search" aria-label="Buscar temas" placeholder="Buscar por tema o hechos conocidos…" value="${esc(state.radarSearch || '')}">
+        ${state.radarSearch ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" aria-label="Borrar búsqueda" data-action="clear-radar-search">&times;</button>` : ''}
+      </div>
+      ${phone ? '' : sourceSelect}
+      <div class="padmin-radar-buttons">
         <button type="button" class="padmin-btn padmin-btn-sm padmin-btn-outline" title="Recargar temas y calibración" data-action="refresh-radar">${icon('refresh', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Actualizar</button>
         ${canManage ? `
           <button type="button" class="padmin-btn padmin-btn-sm padmin-btn-brand" data-action="detect-radar" ${state.radarBusy ? 'disabled' : ''}>${state.radarBusy ? 'Buscando…' : `${icon('sparkles', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Buscar tendencias`}</button>
-          ${topics.length ? `<button type="button" class="padmin-btn padmin-btn-sm padmin-btn-danger" data-action="clear-topics">${icon('trash', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Limpiar todo</button>` : ''}
+          ${topics.length ? `<button type="button" class="padmin-btn padmin-btn-sm padmin-btn-danger-outline padmin-radar-clear" data-action="clear-topics">${icon('trash', { size: 12, style: 'vertical-align:-1px;margin-right:4px;' })} Limpiar todo</button>` : ''}
         ` : ''}
       </div>
     </div>
 
-    <!-- Barra de filtros secundarios -->
-    <div class="padmin-card padmin-radar-filters" style="padding:10px 14px;margin-bottom:16px;">
+    <details id="radar-filters" class="padmin-card padmin-radar-filters padmin-radar-fold"${!phone || isOpen('radar-filters') ? ' open' : ''}>
+      <summary>${activeFilters ? `Filtros · ${plural(activeFilters, 'activo', 'activos')}` : 'Filtros'}</summary>
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <div class="padmin-radar-filter-group" style="margin:0;"><span class="padmin-radar-filter-label">VERIFICACIÓN:</span>${verifyChips}</div>
-        <div class="padmin-radar-filter-group" style="margin:0;"><span class="padmin-radar-filter-label">WORKFLOW:</span>${workflowChips}</div>
-        <div class="padmin-radar-filter-group" style="margin:0;"><span class="padmin-radar-filter-label">SCORE:</span>${confidenceChips}</div>
+        ${phone ? sourceSelect : ''}
+        <div class="padmin-radar-filter-group" style="margin:0;"><span class="padmin-radar-filter-label">Verificación:</span>${verifyChips}</div>
+        <div class="padmin-radar-filter-group" style="margin:0;"><span class="padmin-radar-filter-label">Estado:</span>${workflowChips}</div>
+        <div class="padmin-radar-filter-group" style="margin:0;"><span class="padmin-radar-filter-label">Confianza:</span>${confidenceChips}</div>
       </div>
-    </div>
+    </details>
 
     <!-- Barra de acciones en lote si hay seleccionados -->
     ${canManage && selectedIds.length ? `
@@ -837,14 +872,14 @@ function renderRadarTemas(): string {
 
     <div class="padmin-card">
       <div class="padmin-table-head padmin-cols-radar">
-        <span><input type="checkbox" aria-label="Seleccionar todos en esta página" data-action="toggle-radar-select-all"${allPageSelected ? ' checked' : ''}></span>
-        <span>TEMA</span>
-        <span>FUENTE</span>
-        <span>INTERÉS</span>
-        <span>CONFIANZA</span>
-        <span title="CREA Score — ordena, nunca oculta. Distinto del filtro 'SCORE' de confianza de la barra de arriba.">CREA SCORE</span>
-        <span>VERIFICACIÓN</span>
-        <span style="text-align:right;">ACCIONES</span>
+        <span><input type="checkbox" class="padmin-radar-check" aria-label="Seleccionar todos en esta página" data-action="toggle-radar-select-all"${allPageSelected ? ' checked' : ''}></span>
+        <span>Tema</span>
+        <span>Fuente</span>
+        <span>Interés</span>
+        <span>Confianza</span>
+        <span title="CREA Score: ordena, nunca oculta. No es lo mismo que la confianza.">CREA Score</span>
+        <span>Verificación</span>
+        <span style="text-align:right;">Acciones</span>
       </div>
       ${filteredTopics.length ? pageItems.map((r: Topic) => {
         const isSelected = selectedIds.includes(r.id);
@@ -854,13 +889,13 @@ function renderRadarTemas(): string {
 
         return `<div class="padmin-table-row clickable padmin-radar-row padmin-cols-radar" style="background:${isSelected ? 'var(--brand-soft,#f0fdf4)' : 'transparent'};">
           <div style="display:flex;align-items:center;">
-            <input type="checkbox" data-action="toggle-radar-topic-select" data-id="${r.id}" aria-label="Seleccionar tema ${esc(r.title)}"${isSelected ? ' checked' : ''}>
+            <input type="checkbox" class="padmin-radar-check" data-action="toggle-radar-topic-select" data-id="${r.id}" aria-label="Seleccionar tema ${esc(r.title)}"${isSelected ? ' checked' : ''}>
           </div>
-          <div class="padmin-cell-main" data-action="open-radar" data-id="${r.id}"><span style="font-size:13px;color:var(--text);display:block;font-weight:500;">${esc(r.title)}</span>${sub ? `<span style="font-size:11px;color:var(--text-mute);display:block;margin-top:2px;">${sub}</span>` : ''}</div>
+          <div class="padmin-cell-main" data-action="open-radar" data-id="${r.id}"><span class="padmin-titular" style="font-size:13px;color:var(--text);display:block;">${esc(r.title)}</span>${sub ? `<span style="font-size:11px;color:var(--text-mute);display:block;margin-top:2px;">${sub}</span>` : ''}</div>
           <span class="padmin-t-mute">${esc(r.source || '—')}</span>
           <span data-label="Interés" style="font-size:12px;color:var(--text);font-weight:600;">${r.mentions}</span>
           <span data-label="Confianza">${confidenceBadge(r.confidence)}</span>
-          <span data-label="Score">${scoreBadge(r.crea_score)}</span>
+          <span data-label="CREA Score">${scoreBadge(r.crea_score)}</span>
           ${verificationBadge(r.verification_status)}
           <span style="display:flex;gap:4px;justify-content:flex-end;">
             <button type="button" title="Ver ficha" aria-label="Ver ficha de verificación" data-action="open-radar" data-id="${r.id}" class="padmin-icon-btn">${icon('eye', { size: 12 })}</button>
@@ -871,6 +906,5 @@ function renderRadarTemas(): string {
       }).join('') : '<div class="padmin-row"><p class="padmin-row-meta">No hay temas que coincidan con estos filtros o búsqueda.</p></div>'}
     </div>
     ${radarPager(page, totalPages, filteredTopics.length, state.radarTopicsHasMore)}
-    ${renderRadarDetail()}
-    ${renderDiscardTopicsModal()}`;
+    ${renderCalibration(state.data.radarStats)}`;
 }

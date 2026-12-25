@@ -6,7 +6,7 @@ const { requireAuth, requireRole } = require('../../middleware/auth');
 const { detectCompetitorPosts, enrichFacebookTopics, logActivity } = require('../../lib/ai-client');
 const { scrapeCompetitorPosts } = require('../../lib/competitor-scraper-client');
 const { detectAndSaveTopics, insertTopicIfNew, computeCreaScoreFields } = require('../../lib/topic-detection');
-const { isValidReasonCode } = require('../../lib/editorial-reasons');
+const { REASON_CODES, isValidReasonCode } = require('../../lib/editorial-reasons');
 const { generateApiKey, hashApiKey } = require('../../lib/signal-auth');
 const { createEditorialAnalysis, isValidLevel, EDITORIAL_ANALYSIS_FIELDS } = require('../../lib/editorial-engine');
 
@@ -776,30 +776,31 @@ router.get('/radar-stats', requireAuth, async (req, res, next) => {
     const riskPct = (byStatus.risk && byStatus.risk.pct) || 0;
     const verifiedPct = (byStatus.verified && byStatus.verified.pct) || 0;
     if (totalTopics >= 5 && riskPct >= 40) {
-      hints.push('≥40% de topics en risk: revisar falsos positivos en prompts o lista de fuentes low.');
+      hints.push('Al menos 40% de los temas salen con riesgo alto. Revisa si son falsas alarmas o si hay fuentes mal marcadas como poco confiables.');
     }
     if (totalTopics >= 5 && verifiedPct >= 70) {
-      hints.push('≥70% verified: puede haber over-trust del modelo; el cap de multi-fuente debería estar activo.');
+      hints.push('Al menos 70% de los temas salen verificados. Puede que la IA esté confiando de más: revisa que tengan más de una fuente.');
     }
     if (blockedRisk === 0 && (byStatus.risk && byStatus.risk.count > 0) && proposalsGenerated > 0) {
-      hints.push('Hay topics risk pero 0 bloqueos del gate: nadie intentó generar desde risk (o no hay logs recientes).');
+      hints.push('Hay temas de riesgo alto y ninguna propuesta bloqueada: nadie ha intentado generar una desde ellos, o no hay registros recientes.');
     }
     if (forcedRisk >= 3) {
-      hints.push(`Se forzó propuesta desde risk ${forcedRisk} veces: revisar si el gate es demasiado estricto o la agenda está sucia.`);
+      hints.push(`Se generó una propuesta pese al riesgo alto ${forcedRisk} veces. Revisa si el bloqueo es demasiado estricto o si entran temas que no convienen.`);
     }
     if (detection.skipped_similar > detection.inserted && detection.runs > 0) {
-      hints.push('Más skips por similitud que inserts: dedupe activo; si faltan temas legítimos, bajar TITLE_SIMILARITY_THRESHOLD.');
+      hints.push('Se omiten más temas por repetidos que los que entran. Si faltan temas que sí son nuevos, hay que subir el umbral de similitud (hoy 0.45).');
     }
     if (topReason && reasonsTotal >= 5 && topReason.n / reasonsTotal >= 0.3) {
       const msg = topReason.reason_code === 'duplicado'
-        ? ' Revisar el umbral de similitud (title_similarity, hoy 0.45).'
+        ? ' Conviene revisar el umbral de similitud (hoy 0.45).'
         : (topReason.reason_code === 'tema_viejo'
           ? ' Puede ser señal de que la detección tarda en llegar o de que faltan fuentes recientes.'
           : '');
-      hints.push(`'${topReason.reason_code}' es el motivo más frecuente de rechazo/devolución/descarte esta ventana (${topReason.n}/${reasonsTotal}).${msg}`);
+      const label = (REASON_CODES.find((r) => r.code === topReason.reason_code) || {}).label || topReason.reason_code;
+      hints.push(`Motivo más frecuente para rechazar, devolver o descartar: ${label} (${topReason.n} de ${reasonsTotal}).${msg}`);
     }
     if (!hints.length) {
-      hints.push('Sin alertas automáticas en la ventana. Revisá docs/ia/radar-calibracion.md para umbrales.');
+      hints.push('Sin avisos en este periodo.');
     }
 
     res.json({

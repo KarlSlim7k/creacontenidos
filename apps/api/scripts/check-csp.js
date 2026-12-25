@@ -79,12 +79,26 @@ async function main() {
       assert.strictEqual(asset.status, 200, `no se pudo cargar ${src}`);
       const source = await asset.text();
       if (source.includes('/view')) viewScriptFound = true;
-      if (source.includes('Escape') && source.includes('aria-expanded')) menuScriptFound = true;
+      if (source.includes('showModal') && source.includes('aria-expanded')) menuScriptFound = true; // <dialog>: Escape es nativo
     }
     assert.ok(viewScriptFound, 'la nota perdió el script externo de conteo de vistas');
-    assert.ok(menuScriptFound, 'el menú perdió el cierre por Escape o su estado aria-expanded');
+    assert.ok(menuScriptFound, 'el menú perdió el <dialog> modal o su estado aria-expanded');
 
-    console.log('OK: CSP con nonce por respuesta, scripts inline autorizados y assets externos.');
+    // Lo que no existe: la página 404 del sitio (con su nonce) o JSON bajo /api.
+    for (const [method, pathname] of [['GET', '/no-existe'], ['GET', '/no/existe.png'], ['POST', '/no-existe']]) {
+      const missing = await fetch(BASE + pathname, { method, signal: AbortSignal.timeout(5000) });
+      const html = await missing.text();
+      assert.strictEqual(missing.status, 404, `${method} ${pathname} respondió ${missing.status}`);
+      assert.match(html, /No encontramos esta página/, `${method} ${pathname} no pintó la página 404`);
+      inspectPage({ status: 200, headers: missing.headers }, html, pathname);
+    }
+    for (const [method, pathname] of [['GET', '/api'], ['GET', '/api/no-existe'], ['POST', '/api/public/no-existe'], ['GET', '/api/admin/no-existe']]) {
+      const missing = await fetch(BASE + pathname, { method, signal: AbortSignal.timeout(5000) });
+      assert.strictEqual(missing.status, 404, `${method} ${pathname} respondió ${missing.status}`);
+      assert.deepStrictEqual(await missing.json(), { error: 'No encontrado' }, pathname);
+    }
+
+    console.log('OK: CSP con nonce por respuesta, scripts inline autorizados, assets externos y 404 (web y API).');
   } finally {
     await stopApi(server);
     await new Promise((resolve) => fixture.server.close(resolve));

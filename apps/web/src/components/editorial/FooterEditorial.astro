@@ -1,13 +1,14 @@
 ---
+import { NAV_LINKS, ariaCurrent } from './nav';
+
 interface Props {
-  links?: { href: string; label: string }[];
+  links?: { href: string; label: string }[]; // ignorado: mismo pie en todas las páginas
 }
-const { links = [
-  { href: '/comunidad', label: 'Comunidad' },
+const links = [
+  ...NAV_LINKS,
+  { href: '/estudio/servicios', label: 'Anunciar con CREA' },
   { href: '/estudio/media-kit', label: 'Media kit' },
   { href: '/estudio/contacto', label: 'Contacto' },
-] } = Astro.props;
-const legalLinks = [
   { href: '/privacidad', label: 'Aviso de privacidad' },
   { href: '/terminos', label: 'Términos de uso' },
 ];
@@ -15,9 +16,8 @@ const legalLinks = [
 <div class="container">
   <footer class="site-footer">
     <span>CREA Contenidos &middot; Perote, Veracruz</span>
-    <span class="links">
-      {links.map((l) => <a href={l.href}>{l.label}</a>)}
-      {legalLinks.map((l) => <a href={l.href}>{l.label}</a>)}
-    </span>
+    <nav class="links" aria-label="Pie de página">
+      {links.map((l) => <a href={l.href} aria-current={ariaCurrent(Astro.url.pathname, l.href)}>{l.label}</a>)}
+    </nav>
   </footer>
 </div>

@@ -1,0 +1,20 @@
+---
+import { NAV_LINKS, ariaCurrent } from './nav';
+
+interface Props { strip?: boolean } // portada: en móvil también se ve, como tira deslizable
+const { strip = false } = Astro.props;
+---
+<nav class:list={['ed-nav', strip ? 'strip' : 'desktop-only']} aria-label="Principal">
+  {NAV_LINKS.map((l) => <a href={l.href} aria-current={ariaCurrent(Astro.url.pathname, l.href)}>{l.label}</a>)}
+</nav>
+
+<style>
+  @media not all and (min-width: 900px) {
+    /* El desvanecido avisa que hay más; el padding deja libre el último enlace al llegar al final. */
+    .strip {
+      padding: 0 40px 0 0; font-size: 14px; scrollbar-width: none;
+      mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    }
+    .strip a { display: inline-flex; align-items: center; flex-shrink: 0; min-height: 44px; padding-bottom: 0; outline-offset: -2px; }
+  }
+</style>

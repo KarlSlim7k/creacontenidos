@@ -240,12 +240,14 @@ router.post('/generate-image', requireAuth, aiLimiter, async (req, res, next) =>
       [proposal_id, cleanPrompt, image.mimeType, image.buffer]
     );
     const coverUrl = `/api/public/images/${imgRows[0].id}`;
+    // El pie anterior acreditaba otra foto. El editor puede cambiar este.
+    const coverCaption = 'Imagen generada con IA';
     await pool.query(
-      'UPDATE content_proposals SET cover_image_url = $1, image_prompt = $2, updated_at = now() WHERE id = $3',
-      [coverUrl, cleanPrompt, proposal_id]
+      'UPDATE content_proposals SET cover_image_url = $1, image_prompt = $2, cover_caption = $3, updated_at = now() WHERE id = $4',
+      [coverUrl, cleanPrompt, coverCaption, proposal_id]
     );
     await logActivity(pool, 'generate_image', `Imagen de portada generada para propuesta ${proposal_id}`, req.user.id, 'exito', { proposal_id, model: 'openrouter' });
-    res.json({ cover_image_url: coverUrl });
+    res.json({ cover_image_url: coverUrl, cover_caption: coverCaption });
   } catch (err) {
     next(err);
   }

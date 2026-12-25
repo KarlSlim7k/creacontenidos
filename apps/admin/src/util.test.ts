@@ -2,7 +2,24 @@
 // sin runner ni deps: node --test src/util.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { esc, greeting, safeHttpUrl } from './util.ts';
+import { dateOnly, esc, formatLabel, greeting, money, safeHttpUrl } from './util.ts';
+
+test('money formatea solo números y formatLabel nunca deja guiones bajos', () => {
+  assert.strictEqual(money('18500.00'), '$18,500');
+  assert.strictEqual(money('18500.50'), '$18,500.50');
+  assert.strictEqual(money('$1,200 MXN/mes'), '$1,200 MXN/mes');
+  assert.strictEqual(money(null), '');
+  assert.strictEqual(formatLabel('guion_audio'), 'Guion de audio');
+  assert.strictEqual(formatLabel('Nota'), 'Nota');
+  assert.strictEqual(formatLabel('hilo_de_x'), 'Hilo de x');
+});
+
+test('dateOnly muestra el día del calendario al oeste de Greenwich', () => {
+  process.env.TZ = 'America/Mexico_City';
+  assert.strictEqual(dateOnly('2026-12-23'), '23 dic 2026');
+  assert.strictEqual(dateOnly('2026-12-23T00:00:00.000Z'), '23 dic 2026');
+  for (const malo of [null, undefined, '', 'basura', '2026-13-40']) assert.strictEqual(dateOnly(malo), '');
+});
 
 test('esc escapa los cinco caracteres peligrosos en HTML', () => {
   assert.strictEqual(esc('<b>'), '&lt;b&gt;');

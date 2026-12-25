@@ -3,146 +3,189 @@ import EditorialLayout from '../layouts/EditorialLayout.astro';
 import MastheadEditorial from '../components/editorial/MastheadEditorial.astro';
 import MobileMenu from '../components/MobileMenu.astro';
 import ArticleCard from '../components/ArticleCard.astro';
+import Cover from '../components/Cover.astro';
+import VideoCard from '../components/VideoCard.astro';
 import SponsorCard from '../components/SponsorCard.astro';
-import TercerTiempoEpisodes from '../components/TercerTiempoEpisodes.astro';
+import NewsletterForm from '../components/NewsletterForm.astro';
 import EmptyState from '../components/EmptyState.astro';
-import FooterEditorial from '../components/editorial/FooterEditorial.astro';
-import { creaApiSafe, creaApiOrFail, OFFLINE_STATE, type Article, type SocialPost } from '../lib/api';
-import { seccionHref } from '../lib/format';
+import { creaApiSafe, creaApiOrFail, magazineFormat, OFFLINE_STATE, type Article, type SocialPost, type StudioMagazine } from '../lib/api';
+import { fechaLarga, seccionHref } from '../lib/format';
+import { SECTIONS } from '../lib/sections';
 
-// ponytail: un solo request para todo el catálogo semilla (24 notas); si el
-// archivo crece más de ~15 por sección, pasar a un request por bloque.
-const { data: articles, failed: feedFailed } = await creaApiOrFail<Article[]>('/api/public/articles?limit=100', []);
+const [{ data: top, failed: feedFailed }, sectionLists, videos, ttPosts, magazines, sponsored] = await Promise.all([
+  creaApiOrFail<Article[]>('/api/public/articles?limit=4', []),
+  // 8 = 4 del bloque + hasta 4 que ya salen arriba.
+  Promise.all(SECTIONS.map((s) => creaApiSafe<Article[]>(`/api/public/articles?section=${encodeURIComponent(s)}&limit=8`, []))),
+  // 6 = 4 del bloque + el principal + el episodio de Tercer Tiempo.
+  creaApiSafe<SocialPost[]>('/api/public/social?limit=6', []),
+  creaApiSafe<SocialPost[]>('/api/public/social?tercer_tiempo=1&limit=1', []),
+  creaApiSafe<StudioMagazine[]>('/api/public/magazines?limit=5', []),
+  creaApiSafe<Article[]>('/api/public/articles?sponsored=true&limit=3', []),
+]);
 
-const hero = articles.slice(0, 4);
-const bySection = (name: string) => articles.filter((a) => a.section === name).slice(0, 4);
+const shown = new Set(top.map((a) => a.slug));
+const sections = SECTIONS
+  .map((name, i) => ({ name, list: sectionLists[i].filter((a) => !shown.has(a.slug)).slice(0, 4) }))
+  .filter((s) => s.list.length > 0);
 
-const sponsored = await creaApiSafe<Article[]>('/api/public/articles?sponsored=true&limit=3', []);
-const prodPreview = await creaApiSafe<SocialPost[]>('/api/public/social?network=tiktok&limit=3', []);
+// Sin notas (no por falla), abre lo más reciente: último video o última revista.
+// ponytail: "último video" sale de los que la API pone primero (orden editorial), no de todo el catálogo.
+const noNotes = !feedFailed && top.length === 0;
+const tt = ttPosts[0];
+const video = noNotes ? [...videos, ...ttPosts].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : undefined;
+const magazine = noNotes ? magazines[0] : undefined;
+const leadVideo = video && (!magazine || video.created_at > magazine.published_at) ? video : undefined;
+const leadMagazine = leadVideo ? undefined : magazine;
+
+const episode = tt && tt.id !== leadVideo?.id ? tt : undefined;
+const productions = videos.filter((v) => v.id !== leadVideo?.id && v.id !== tt?.id).slice(0, 4);
+const editions = magazines.filter((m) => m !== leadMagazine).slice(0, 4);
+const magazineHref = (m: StudioMagazine) => `/revistas/${encodeURIComponent(m.slug)}`;
 ---
 <EditorialLayout
   title="CREA Contenidos · Medio digital de Perote, Veracruz"
   description="Noticias y contenido local del corredor Perote–Xalapa–Puebla."
 >
   <Fragment slot="header"><MastheadEditorial /></Fragment>
-  <Fragment slot="mobile-menu">
-    <MobileMenu extraLinks={[{ href: '/producciones', label: 'Producciones CREA', color: 'var(--brand)' }]} showNewsletter />
-  </Fragment>
+  <Fragment slot="mobile-menu"><MobileMenu showNewsletter /></Fragment>
 
-  <main class="container">
+  <main class="container home">
     <h1 class="visually-hidden">CREA Contenidos — noticias de Perote, Veracruz</h1>
 
-    <section style="padding:24px 0 6px;">
-      <div class="grid grid-4">
-        {feedFailed ? (
-          <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} />
-        ) : (
-          hero.map((a, i) => <ArticleCard article={a} variant="hero" featured={i === 0} />)
+    {feedFailed ? (
+      <section class="top"><EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} /></section>
+    ) : top.length > 0 ? (
+      <section class="top lead">
+        <ArticleCard article={top[0]} variant="lead" />
+        {top.length > 1 && (
+          <div class="secondary">{top.slice(1).map((a) => <ArticleCard article={a} variant="hero" compactMobile />)}</div>
         )}
-      </div>
-    </section>
-
-    {sponsored.length > 0 && (
-      <div class="sponsor-strip">
-        <span><span style="width:8px;height:8px;border-radius:2px;background:var(--text);display:inline-block;"></span><span>{(sponsored[0].section || 'Cobertura local')} presentada por {sponsored[0].sponsor_name || 'un aliado de CREA'}</span></span>
-        <a href="/estudio/servicios">&iquest;Tu marca aquí? Ver paquetes</a>
-      </div>
+      </section>
+    ) : leadVideo ? (
+      <section class="top lead-video">
+        <h2 class="visually-hidden">Lo más reciente</h2>
+        <VideoCard post={leadVideo} />
+      </section>
+    ) : leadMagazine && (
+      <section class="top lead-mag">
+        <a href={magazineHref(leadMagazine)} tabindex="-1" aria-hidden="true">
+          {leadMagazine.cover_image_url
+            ? <img src={`${leadMagazine.cover_image_url}?w=640`} alt="" class="mag-cover" fetchpriority="high" />
+            : <Cover section={leadMagazine.title} class="mag-cover" />}
+        </a>
+        <div>
+          <div class="eyebrow">{magazineFormat(leadMagazine.format)} · {fechaLarga(leadMagazine.published_at)}</div>
+          <h2><a href={magazineHref(leadMagazine)}>{leadMagazine.title}</a></h2>
+          {leadMagazine.summary && <p class="card-dek line-clamp-4">{leadMagazine.summary}</p>}
+          <a href={magazineHref(leadMagazine)} class="btn btn-brand">Leer la revista</a>
+        </div>
+      </section>
     )}
 
-    {['Local', 'Cultura', 'Economía'].map((s) => {
-      const list = bySection(s);
-      return list.length > 0 && (
-        <section class="section-block">
-          <div class="head"><h2><a href={seccionHref(s)}>{s}</a></h2><a href={seccionHref(s)}>Ver todo &rarr;</a></div>
-          <div class="grid grid-4">{list.map((a) => <ArticleCard article={a} variant="grid" />)}</div>
-        </section>
-      );
-    })}
+    {productions.length > 0 && (
+      <section class="section-block">
+        <div class="head"><h2>Producciones CREA</h2><a href="/producciones">Ver todo &rarr;</a></div>
+        <div class="videos">{productions.map((p) => <VideoCard post={p} />)}</div>
+      </section>
+    )}
+
+    {sections.map(({ name, list }) => (
+      <section class="section-block">
+        <div class="head"><h2><a href={seccionHref(name)}>{name}</a></h2><a href={seccionHref(name)}>Ver todo &rarr;</a></div>
+        <div class="grid grid-4">{list.map((a, i) => <ArticleCard article={a} variant="grid" compactMobile={i > 0} />)}</div>
+      </section>
+    ))}
+
+    {editions.length > 0 && (
+      <section class="section-block">
+        <div class="head"><h2>Revistas</h2><a href="/revistas">Ver todo &rarr;</a></div>
+        <div class="mags">
+          {editions.map((m) => (
+            <a href={magazineHref(m)}>
+              {m.cover_image_url
+                ? <img src={`${m.cover_image_url}?w=640`} alt="" loading="lazy" class="mag-cover" />
+                : <Cover section="CREA" class="mag-cover" />}
+              <h3 class="card-title line-clamp-3">{m.title}</h3>
+              <p class="card-byline">{magazineFormat(m.format)}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {tt && (
+      <section class="section-block tt-promo">
+        <div class="tt-promo-row">
+          <div class="tt-promo-copy">
+            <div class="eyebrow" style="margin-bottom:8px;">PROGRAMA PROPIO CREA</div>
+            <h2>Tercer Tiempo</h2>
+            <p>Deportes y comunidad, en vivo cada lunes y viernes &middot; 8:00 pm (hora CDMX) por Facebook.</p>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <a href="/estudio/tercer-tiempo" class="btn btn-accent">Ver el programa &rarr;</a>
+              <a href="https://www.facebook.com/profile.php?id=100079776720617" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Seguir en Facebook</a>
+            </div>
+          </div>
+          {episode && <div class="tt-episode"><VideoCard post={episode} /></div>}
+        </div>
+      </section>
+    )}
 
     {sponsored.length > 0 && (
-      <section class="section-block">
-        <div class="head"><h2>Aliados de CREA</h2><a href="/patrocinado">Ver todo el contenido patrocinado &rarr;</a></div>
+      <section class="section-block allies">
+        <div class="head"><h2>Aliados de CREA</h2><a href="/patrocinado">Ver todo &rarr;</a></div>
         <div class="grid grid-3">{sponsored.map((a) => <SponsorCard article={a} />)}</div>
       </section>
     )}
 
-    {(() => {
-      const list = bySection('Entretenimiento');
-      return list.length > 0 && (
-        <section class="section-block">
-          <div class="head"><h2><a href={seccionHref('Entretenimiento')}>Entretenimiento</a></h2><a href={seccionHref('Entretenimiento')}>Ver todo &rarr;</a></div>
-          <div class="grid grid-4">{list.map((a) => <ArticleCard article={a} variant="grid" />)}</div>
-        </section>
-      );
-    })()}
-
-    <section class="section-block prod-promo">
-      <div class="prod-promo-row">
-        <div class="prod-promo-copy">
-          <h2>Producciones CREA</h2>
-          <p>Videos y clips curados por el equipo CREA en redes sociales.</p>
-          <div class="prod-promo-badges">
-            <span class="prod-badge prod-badge--tiktok">TikTok</span>
-            <span class="prod-badge prod-badge--youtube">YouTube</span>
-            <span class="prod-badge prod-badge--facebook">Facebook</span>
-            <span class="prod-badge prod-badge--instagram">Instagram</span>
-          </div>
-          <a href="/producciones" class="btn btn-accent">Ver producciones &rarr;</a>
-        </div>
-        <div class="prod-promo-preview">
-          {prodPreview.length === 0 ? null : prodPreview.map((p) => (
-            <a href="/producciones" style="display:block;width:100px;height:140px;border-radius:8px;overflow:hidden;flex-shrink:0;background:#000;">
-              <div style="width:100%;height:100%;background:#2F5233;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;text-transform:uppercase;letter-spacing:.06em;">{p.network}</div>
-            </a>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {(() => {
-      const list = bySection('Deportes');
-      return list.length > 0 && (
-        <section class="section-block">
-          <div class="head"><h2><a href={seccionHref('Deportes')}>Deportes</a></h2><a href={seccionHref('Deportes')}>Ver todo &rarr;</a></div>
-          <div class="grid grid-4">{list.map((a) => <ArticleCard article={a} variant="grid" />)}</div>
-        </section>
-      );
-    })()}
-
-    <section class="section-block tt-promo">
-      <div class="tt-promo-row">
-        <div class="tt-promo-copy">
-          <div class="eyebrow" style="color:var(--accent-text);margin-bottom:8px;">PROGRAMA PROPIO CREA</div>
-          <h2>Tercer Tiempo</h2>
-          <p>Deportes y comunidad, en vivo cada lunes y viernes &middot; 8:00 pm (hora CDMX) por Facebook.</p>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;">
-            <a href="/estudio/tercer-tiempo" class="btn btn-accent">Ver el programa &rarr;</a>
-            <a href="https://www.facebook.com/profile.php?id=100079776720617" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Seguir en Facebook</a>
-          </div>
-        </div>
-        <div class="grid grid-3 tt-promo-preview">
-          <TercerTiempoEpisodes />
-        </div>
-      </div>
-    </section>
-
-    {(() => {
-      const list = bySection('Opinión');
-      return list.length > 0 && (
-        <section class="section-block">
-          <div class="head"><h2><a href={seccionHref('Opinión')}>Opinión</a></h2><a href={seccionHref('Opinión')}>Ver todo &rarr;</a></div>
-          <div class="grid grid-4">{list.map((a) => <ArticleCard article={a} variant="grid" />)}</div>
-        </section>
-      );
-    })()}
+    <div class="newsletter"><NewsletterForm idPrefix="nl-home" /></div>
   </main>
-
-  <Fragment slot="footer">
-    <FooterEditorial links={[
-      { href: '/comunidad', label: 'Comunidad' },
-      { href: '/producciones', label: 'Producciones CREA' },
-      { href: '/estudio/media-kit', label: 'Media kit' },
-      { href: '/estudio/contacto', label: 'Contacto' },
-    ]} />
-  </Fragment>
 </EditorialLayout>
+
+<style>
+  .top { padding: 24px 0 0; }
+  .secondary { display: grid; gap: 14px; margin-top: 18px; }
+  .lead-video { max-width: 760px; margin: 0 auto; }
+  .lead-video :global(article .video-card__title) { font-size: clamp(22px, 3vw, 30px); }
+
+  .lead-mag { display: grid; gap: 20px; }
+  .lead-mag h2 { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.2; margin: 8px 0 12px; text-wrap: balance; overflow-wrap: anywhere; }
+  .lead-mag .card-dek { margin-bottom: 16px; }
+
+  .videos { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+  .mags { display: grid; gap: 18px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mags > a { min-width: 0; }
+  .mags .card-title { font-size: 18px; margin: 10px 0 4px; overflow-wrap: anywhere; }
+  .home :global(.mag-cover) { display: flex; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 6px; }
+  .home :global(img.mag-cover) { background: var(--bg-3); }
+
+  .tt-episode { flex: 1; min-width: min(100%, 280px); max-width: 520px; }
+  .tt-promo-copy { min-width: min(100%, 280px); }
+  .newsletter { max-width: 560px; margin: 0 auto; padding-bottom: 8px; }
+
+  @media (min-width: 640px) {
+    .secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 28px; }
+    .videos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mags { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+    .lead-mag { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; max-width: 900px; margin: 0 auto; gap: 32px; }
+  }
+  @media (max-width: 639px) {
+    .lead-mag > a { width: 100%; max-width: 280px; margin: 0 auto; }
+    .tt-promo { padding: 20px; }
+    /* Altura de la portada en móvil: videos, revistas y aliados se deslizan de lado
+       y la foto de cada sección va en 16:9. */
+    .section-block { padding-top: 22px; }
+    .videos, .mags, .allies .grid { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 3px 3px 8px; margin: 0 -3px; scroll-padding-inline: 3px; }
+    .videos > :global(*), .allies .grid > :global(*) { flex: 0 0 82%; scroll-snap-align: start; }
+    .mags > a { flex: 0 0 44%; scroll-snap-align: start; }
+    .home :global(.ac-grid .img-ph) { aspect-ratio: 16 / 9; }
+    .home :global(.ac-grid .card-dek) { -webkit-line-clamp: 2; line-clamp: 2; }
+  }
+  @media (min-width: 900px) {
+    .lead :global(article.ac-lead) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: repeat(4, auto) 1fr; column-gap: 28px; }
+    .lead :global(article.ac-lead .ac-cover) { grid-row: 1 / -1; margin: 0; }
+    .lead :global(article.ac-lead .card-title) { font-size: clamp(28px, 2.7vw, 34px); }
+  }
+  @media (min-width: 1024px) {
+    .videos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+</style>

@@ -4,24 +4,18 @@
 ---
 <script>
   const toggle = document.querySelector<HTMLButtonElement>('[data-menu-toggle]');
-  const menu = document.querySelector<HTMLElement>('.mobile-menu');
+  const menu = document.querySelector<HTMLDialogElement>('dialog.mobile-menu');
   if (toggle && menu) {
-    const close = () => {
-      menu.classList.remove('open');
-      toggle.setAttribute('aria-expanded', 'false');
-      document.body.style.overflow = '';
-      toggle.focus();
-    };
     toggle.setAttribute('aria-expanded', 'false');
     toggle.addEventListener('click', () => {
-      menu.classList.add('open');
+      menu.showModal();
       toggle.setAttribute('aria-expanded', 'true');
-      document.body.style.overflow = 'hidden';
-      menu.querySelector<HTMLElement>('[data-menu-close]')?.focus();
     });
-    menu.querySelectorAll<HTMLElement>('[data-menu-close]').forEach((el) => el.addEventListener('click', close));
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && menu.classList.contains('open')) close();
+    menu.querySelectorAll<HTMLElement>('[data-menu-close]').forEach((el) => el.addEventListener('click', () => menu.close()));
+    // Escape lo maneja el <dialog>. Safari táctil no enfoca botones: devolvemos el foco a mano.
+    menu.addEventListener('close', () => {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.focus();
     });
   }
 </script>

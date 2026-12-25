@@ -56,6 +56,21 @@ export async function getSponsors(): Promise<Article[]> {
   }
 }
 
+// `?pagina=N` de los listados. Todo lo que no sea un entero >= 1 es la primera;
+// el tope evita pedirle a la BD un OFFSET absurdo.
+export function pageNumber(url: URL): number {
+  const raw = url.searchParams.get('pagina') ?? '';
+  return /^\d+$/.test(raw) ? Math.min(Math.max(Number(raw), 1), 500) : 1;
+}
+
+const MAGAZINE_FORMATS: Record<string, string> = {
+  comic: 'Cómic', magazine: 'Revista', revista: 'Revista', special: 'Especial', especial: 'Especial',
+};
+
+export function magazineFormat(format: string | null | undefined): string {
+  return MAGAZINE_FORMATS[String(format || '').toLowerCase()] ?? 'Edición digital';
+}
+
 export const OFFLINE_STATE = {
   title: 'La redacción está teniendo un detalle técnico',
   body: 'No pudimos cargar las notas en este momento. Vuelve a intentarlo en unos minutos; seguimos trabajando desde Perote.',
@@ -71,6 +86,7 @@ export interface Article {
   published_at: string;
   is_sponsored: boolean;
   sponsor_name: string | null;
+  cover_caption?: string | null;
   body?: string;
 }
 
@@ -82,6 +98,7 @@ export interface SocialPost {
   author_name: string | null;
   thumbnail_url: string | null;
   orientation: 'vertical' | 'horizontal' | null;
+  is_tercer_tiempo: boolean;
   created_at: string;
 }
 

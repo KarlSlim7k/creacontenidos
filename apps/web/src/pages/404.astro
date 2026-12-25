@@ -1,0 +1,32 @@
+---
+import EditorialLayout from '../layouts/EditorialLayout.astro';
+import { NAV_LINKS } from '../components/editorial/nav';
+import { SECTIONS } from '../lib/sections';
+
+Astro.response.status = 404;
+const sections = NAV_LINKS.slice(0, SECTIONS.length);
+---
+<EditorialLayout title="Página no encontrada" description="La dirección que buscas no existe en CREA Contenidos.">
+  <main class="container narrow" style="padding-top:32px;padding-bottom:44px;">
+    <div class="eyebrow">ERROR 404</div>
+    <h1>No encontramos esta página</h1>
+    <p class="intro">Puede que el enlace esté incompleto o que la página ya no exista. Desde aquí puedes seguir leyendo.</p>
+    <div class="actions">
+      <a href="/" class="btn btn-brand">Ir a la portada</a>
+      <a href="/producciones" class="btn btn-outline">Ver producciones</a>
+    </div>
+    <h2 class="eyebrow">SECCIONES</h2>
+    <nav aria-label="Secciones" class="sections">
+      {sections.map((l) => <a href={l.href} class="chip">{l.label}</a>)}
+    </nav>
+  </main>
+</EditorialLayout>
+
+<style>
+  h1 { font-size: clamp(26px, 6vw, 38px); line-height: 1.2; margin: 8px 0 12px; text-wrap: balance; }
+  .intro { font-size: 17px; line-height: 1.6; color: var(--text-mute); max-width: 520px; margin-bottom: 22px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 32px; }
+  h2 { font-family: var(--font-body); margin-bottom: 12px; }
+  .sections { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sections .chip { display: inline-flex; align-items: center; min-height: 44px; }
+</style>

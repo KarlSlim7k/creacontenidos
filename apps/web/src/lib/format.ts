@@ -33,7 +33,7 @@ export function seccionHref(name: string): string {
 }
 
 export function fechaLarga(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Mexico_City' });
 }
 
 const VIDEO_PROVIDERS: Record<string, string> = {

@@ -36,4 +36,13 @@ function rateLimitKey(req) {
   return ipKeyGenerator(clientIp || '');
 }
 
-module.exports = { rateLimitKey, isCloudflareProxy };
+// El SSR de Astro llama a la API por loopback y sin cabeceras de proxy: todos los
+// visitantes compartirían una sola IP en los límites de lectura. Se mira el socket, no
+// req.ip (que sale de X-Forwarded-For y el cliente puede escribirlo).
+const PROXY_HEADERS = ['x-forwarded-for', 'cf-connecting-ip', 'forwarded', 'x-real-ip'];
+function isInternalRequest(req) {
+  return /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/.test(req.socket.remoteAddress || '')
+    && PROXY_HEADERS.every((name) => req.headers[name] === undefined);
+}
+
+module.exports = { rateLimitKey, isCloudflareProxy, isInternalRequest };

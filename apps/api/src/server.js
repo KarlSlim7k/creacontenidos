@@ -67,7 +67,7 @@ app.use(helmet({
       'connect-src': ["'self'", 'https://api.open-meteo.com'],
       'img-src': ["'self'", 'data:', 'https:'], // miniaturas oEmbed vienen de CDNs variables
       'media-src': ["'self'", 'blob:'], // preview de audio/video subido en el pipeline usa blob: URLs
-      'frame-src': ['https://www.tiktok.com', 'https://www.youtube.com', 'https://www.facebook.com', 'https://drive.google.com'],
+      'frame-src': ['https://www.tiktok.com', 'https://www.youtube.com', 'https://www.facebook.com', 'https://drive.google.com', 'https://www.instagram.com'],
       'script-src': [
         "'self'",
         'https://static.cloudflareinsights.com', // beacon de Cloudflare Web Analytics
@@ -97,7 +97,7 @@ app.get('/sitemap.xml', async (req, res, next) => {
     const { rows } = await pool.query(
       "SELECT slug, published_at, author_name FROM content_proposals WHERE status = 'published' ORDER BY published_at DESC LIMIT 5000"
     );
-    const urls = ['/', '/comunidad', '/producciones', '/privacidad', '/terminos', '/patrocinado',
+    const urls = ['/', '/comunidad', '/producciones', '/revistas', '/privacidad', '/terminos', '/patrocinado',
       '/estudio', '/estudio/servicios', '/estudio/tercer-tiempo', '/estudio/media-kit', '/estudio/contacto']
       .concat(SECTIONS.map((s) => '/seccion/' + encodeURIComponent(s)))
       .map((p) => `<url><loc>${xmlEsc(base + p)}</loc></url>`);
@@ -134,14 +134,18 @@ app.use('/api/listening', listeningRouter);
 app.use('/api/content', contentEngineRouter);
 app.use('/api/editorial', editorialRouter);
 app.use('/api/distribution', distributionRouter);
+// socialRouter define tanto rutas públicas (/public/social*) como admin (/admin/social*).
+// Va antes de publicRouter: su limitador cubre todo /api/public y las ~24 miniaturas
+// por página agotarían la cuota; las rutas sociales traen la suya.
+app.use('/api', socialRouter);
 app.use('/api/public', publicRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/admin', authRouter.adminRouter);
 app.use('/api/commercial', commercialRouter);
 app.use('/api/newsletter', newsletterRouter);
 app.use('/api/telegram', telegramRouter);
-// socialRouter define tanto rutas públicas (/public/social*) como admin (/admin/social*).
-app.use('/api', socialRouter);
+// Una ruta /api que nadie atendió: JSON, nunca la página 404 del sitio.
+app.use('/api', (req, res) => res.status(404).json({ error: 'No encontrado' }));
 
 // Portal público (Astro, SSR): montado AL FINAL, después de todos los routers
 // /api/* — su handler intenta rutear cualquier path no encontrado, así que si
@@ -158,7 +162,16 @@ async function main() {
   // cache corto: si se reemplaza el archivo, los visitantes lo ven en <1 día.
   app.use('/_astro', express.static(path.join(webClientDir, '_astro'), { maxAge: '1y', immutable: true }));
   app.use(express.static(webClientDir, { maxAge: '1d' }));
-  app.use((req, res, next) => astroHandler(req, res, next, { cspNonce: res.locals.cspNonce }));
+  const web = (req, res, next) => astroHandler(req, res, next, { cspNonce: res.locals.cspNonce }).catch(next);
+  app.use(web);
+  // Con `next`, Astro no pinta lo que no reconoce: se le vuelve a pasar como /404
+  // (así conserva el nonce). req.originalUrl sigue siendo la dirección pedida.
+  app.use((req, res, next) => {
+    req.url = '/404';
+    // Como GET: un POST a la nada chocaría con la protección CSRF de Astro (403).
+    if (req.method !== 'HEAD') req.method = 'GET';
+    web(req, res, next);
+  });
   Sentry.setupExpressErrorHandler(app);
   app.use(errorHandler);
 

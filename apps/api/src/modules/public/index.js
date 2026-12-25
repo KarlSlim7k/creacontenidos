@@ -5,14 +5,15 @@ const pool = require('../../db/pool');
 const config = require('../../config');
 const { addContact, updateContact, sendEmail } = require('../../lib/resend-client');
 const { makeToken, readToken, confirmEmailHtml, confirmPage } = require('../../lib/newsletter-optin');
-const { rateLimitKey } = require('../../lib/client-ip');
+const { rateLimitKey, isInternalRequest } = require('../../lib/client-ip');
 const { sendPushToRoles } = require('../../lib/push');
 
 const router = express.Router();
 
 // Rate limit sobre toda la superficie /api/public: 300 req / 15 min por IP real
-// (CF-Connecting-IP, ver client-ip.js).
-router.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, keyGenerator: rateLimitKey }));
+// (CF-Connecting-IP, ver client-ip.js). El SSR propio no cuenta; leads y newsletter
+// tienen además su límite, que sí aplica a todos.
+router.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, keyGenerator: rateLimitKey, skip: isInternalRequest }));
 
 // Solo campos públicos: nunca exponer image_prompt/topic_id ni borradores.
 const ARTICLE_FIELDS = 'slug, title, dek, section, author_name, cover_image_url, published_at, is_sponsored, sponsor_name';
@@ -55,7 +56,7 @@ router.get('/articles', async (req, res, next) => {
 router.get('/articles/:slug', async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT ${ARTICLE_FIELDS}, body FROM content_proposals
+      `SELECT ${ARTICLE_FIELDS}, cover_caption, body FROM content_proposals
        WHERE slug = $1 AND status = 'published'`,
       [req.params.slug]
     );

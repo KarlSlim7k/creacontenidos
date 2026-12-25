@@ -42,7 +42,6 @@ async function abrirPanel(control = {}, hash = '') {
   page.on('pageerror', (e) => errores.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); });
   page.contadores = { pieza: 0 };
-  await page.addInitScript(() => localStorage.setItem('crea-admin-token', 'tok'));
   await page.route('**/api/**', (route) => {
     const url = route.request().url();
     const metodo = route.request().method();
@@ -247,10 +246,153 @@ async function abrirPanel(control = {}, hash = '') {
   await page.locator('.padmin-nav-item', { hasText: 'Leads' }).click();
   await page.waitForSelector('.padmin-login-card');
 
-  assert.strictEqual(await page.evaluate(() => localStorage.getItem('crea-admin-token')), null,
-    'el token caducado sigue en localStorage');
   assert.ok(await page.getByText(/sesión expiró/i).count(), 'no se explica por qué se cerró la sesión');
-  paso('la sesión caducada devuelve al login, limpia el token y lo explica');
+  paso('la sesión caducada devuelve al login y lo explica');
+  await page.close();
+}
+
+// --- 9. Radar manual: tocar un campo no lanza la búsqueda de pago ------------
+{
+  const page = await abrirPanel();
+  let busquedas = 0;
+  let responder;
+  const respuesta = new Promise((r) => { responder = r; });
+  const TEMA = { id: 7, title: 'Corte de agua en el Centro', mentions: 1, status: 'Nuevo', confidence: 80, verification_status: 'checking' };
+  // Las rutas registradas después ganan sobre las de abrirPanel; recargar las aplica.
+  await page.route('**/api/auth/session', (r) => json(r, { ...SESION, allowedModules: ['dashboard', 'radar'] }));
+  await page.route('**/api/listening/topics/summary', (r) => json(r, { total: 0, by_verification: {}, sources: [] }));
+  await page.route('**/api/listening/radar-stats**', (r) => json(r, { error: 'sin datos' }, 500));
+  await page.route('**/api/listening/topics/detect', async (r) => {
+    busquedas++;
+    await respuesta;
+    return json(r, { detected: 1, topics: [TEMA] });
+  });
+  await page.evaluate(() => { location.hash = '#radar'; });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('[data-action="set-radar-tab"][data-tab="manual"]').click();
+
+  await page.locator('#rm-sources').click();
+  await page.locator('#rm-zone').click();
+  await page.fill('#rm-topic', 'agua');
+  await page.locator('#rm-sources').click();
+  await page.locator('#rm-category').click();
+  await page.waitForTimeout(300);
+  assert.strictEqual(busquedas, 0, 'REGRESIÓN: tocar un campo lanzó la búsqueda de pago');
+  assert.strictEqual(await page.inputValue('#rm-topic'), 'agua', 'REGRESIÓN: tocar un campo borró el tema');
+  paso('tocar los campos de Radar manual no envía nada');
+
+  const boton = page.locator('form[data-action="run-radar-manual"] button[type="submit"]');
+  await page.locator('#rm-topic').press('Enter');
+  await page.waitForTimeout(300);
+  assert.strictEqual(busquedas, 1, 'Enter no envió exactamente una búsqueda');
+  assert.ok(await boton.isDisabled(), 'el botón sigue activo durante la búsqueda');
+  await page.fill('#rm-topic', 'agua');
+  await page.locator('#rm-topic').press('Enter');
+  await page.waitForTimeout(300);
+  assert.strictEqual(busquedas, 1, 'REGRESIÓN: Enter volvió a enviar con la búsqueda en curso');
+  paso('Enter envía una vez y no repite mientras busca');
+
+  responder();
+  await page.locator('[data-action="open-radar"]', { hasText: 'Ficha' }).click();
+  assert.strictEqual(await page.locator('.padmin-drawer[role="dialog"]').count(), 1, '"Ficha" no abre desde Radar manual');
+  await page.keyboard.press('Escape');
+  paso('"Ficha" abre desde los resultados de Radar manual');
+
+  await page.fill('#rm-topic', 'agua');
+  await boton.click();
+  await page.waitForTimeout(300);
+  assert.strictEqual(busquedas, 2, 'el botón no envió exactamente una búsqueda');
+  paso('el botón envía una sola petición');
+  await page.close();
+}
+
+// --- 10. Boletín: lo escrito sobrevive, y navegar pide una sola vez ----------
+{
+  const page = await abrirPanel();
+  let leads = 0;
+  page.on('request', (r) => { if (r.url().includes('/commercial/leads')) leads++; });
+  await page.route('**/api/auth/session', (r) => json(r, { ...SESION, allowedModules: ['dashboard', 'leads', 'pipeline', 'configuracion'] }));
+  await page.route('**/api/newsletter/settings', (r) => json(r, { enabled: true, send_hour: 6, send_minute: 0 }));
+  await page.route('**/api/newsletter/pending', (r) => json(r, { weekday: 'jueves', date: 'hoy', clima: '', notaDelDia: { titulo: 'Guardado', cuerpo: '' }, enBreve: [] }));
+  await page.reload({ waitUntil: 'networkidle' });
+
+  leads = 0; // Inicio también los pide: solo cuenta lo que dispare la navegación.
+  await page.locator('.padmin-nav-item', { hasText: 'Leads' }).click();
+  await page.waitForTimeout(500);
+  assert.strictEqual(leads, 1, 'REGRESIÓN: navegar a Leads no pidió la lista exactamente una vez');
+  await page.goBack();
+  await page.waitForSelector('.padmin-nav-item.active[data-id="dashboard"]');
+  paso('navegar pide una sola vez y "atrás" sigue funcionando');
+
+  await page.locator('.padmin-nav-item[data-id="pipeline"]').click();
+  await page.fill('#nl-nota-titulo', 'TÍTULO SIN GUARDAR');
+  await page.fill('#nl-patro-copy', 'COPY SIN NOMBRE'); // sin nombre, la API lo ignoraría: en pantalla se queda
+  await page.locator('[data-action="toggle-notifications"]').click();
+  assert.strictEqual(await page.inputValue('#nl-nota-titulo'), 'TÍTULO SIN GUARDAR', 'REGRESIÓN: la campana borró el boletín');
+  await page.locator('[data-action="goto"][data-id="configuracion"][data-tab="newsletter"]').click();
+  await page.waitForSelector('[data-action="set-config-tab"][data-tab="newsletter"][aria-current="true"]');
+
+  // Alta en la agenda: con error se conserva; al guardar queda limpio aunque se repinte.
+  let falla = true;
+  await page.route('**/api/newsletter/events', async (r) => {
+    if (r.request().method() !== 'POST') return json(r, []);
+    if (falla) return json(r, { error: 'No se pudo guardar el evento.' }, 500);
+    await new Promise((ok) => setTimeout(ok, 600));
+    return json(r, { id: 1, event_date: '2026-12-30', title: 'Posada' });
+  });
+  const agregar = page.locator('form[data-action="submit-newsletter-event"] button[type="submit"]');
+  await page.fill('#ne-date', '2026-12-30');
+  await page.fill('#ne-title', 'Posada');
+  await agregar.click();
+  await page.waitForSelector('#toasts .padmin-toast-error');
+  assert.strictEqual(await page.inputValue('#ne-title'), 'Posada', 'REGRESIÓN: el alta con error borró el evento');
+  paso('un alta que falla conserva lo escrito');
+
+  falla = false;
+  await agregar.click();
+  await page.locator('[data-action="toggle-notifications"]').click(); // repinta con el alta en vuelo
+  await page.waitForSelector('[data-action="delete-newsletter-event"]');
+  assert.strictEqual(await page.inputValue('#ne-title'), '', 'REGRESIÓN: tras guardar, el evento reapareció en el formulario');
+  assert.strictEqual(await page.inputValue('#ne-date'), '', 'REGRESIÓN: tras guardar, la fecha reapareció');
+  paso('un alta correcta deja el formulario limpio');
+
+  const escrito = async (causa) => {
+    await page.waitForSelector('#nl-nota-titulo');
+    assert.strictEqual(await page.inputValue('#nl-nota-titulo'), 'TÍTULO SIN GUARDAR', `REGRESIÓN: ${causa} borró el boletín`);
+    assert.strictEqual(await page.inputValue('#nl-patro-copy'), 'COPY SIN NOMBRE', `REGRESIÓN: ${causa} borró el patrocinio`);
+  };
+  await page.goBack();
+  await escrito('ir a Configuración y volver con "atrás"');
+  await page.goBack();
+  await page.waitForSelector('.padmin-nav-item.active[data-id="dashboard"]');
+  await page.goForward();
+  await escrito('salir con "atrás"');
+  await page.locator('.padmin-nav-item[data-id="leads"]').click();
+  await page.locator('.padmin-nav-item[data-id="pipeline"]').click();
+  await escrito('ir a otra pantalla por el menú');
+  paso('el boletín sobrevive a la campana, a Configuración, al menú y a "atrás"');
+
+  page.once('dialog', (d) => d.accept());
+  await page.locator('[data-action="revert-newsletter"]').click();
+  await page.waitForFunction(() => document.getElementById('nl-nota-titulo')?.value === 'Guardado');
+  assert.strictEqual(await page.inputValue('#nl-patro-copy'), '', 'REGRESIÓN: "Deshacer cambios" no trajo lo guardado');
+  paso('"Deshacer cambios" trae lo guardado en el servidor');
+  await page.close();
+}
+
+// --- 11. Login con clave incorrecta conserva el correo, no la clave ----------
+{
+  const page = await abrirPanel();
+  await page.route('**/api/auth/session', (r) => json(r, { error: 'sin sesión' }, 401));
+  await page.route('**/api/auth/login', (r) => json(r, { error: 'no' }, 401));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.fill('#pl-email', 'ana@ejemplo.com');
+  await page.fill('#pl-pass', 'clave-mala');
+  await page.locator('#pl-pass').press('Enter');
+  await page.getByText(/incorrectos/).waitFor();
+  assert.strictEqual(await page.inputValue('#pl-email'), 'ana@ejemplo.com', 'REGRESIÓN: se borró el correo');
+  assert.strictEqual(await page.inputValue('#pl-pass'), '', 'la contraseña no debe conservarse');
+  paso('clave incorrecta: el correo se queda y la contraseña no');
   await page.close();
 }
 

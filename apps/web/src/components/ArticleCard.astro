@@ -1,34 +1,51 @@
 ---
-// Puerto de las tarjetas de renderHomePage() (main.js): "hero" = las 4 de portada
-// (la primera featured y con dek+byline), "grid" = las de cada section-block.
+// Tarjeta de nota. "lead" = nota principal, "hero" = destacadas de portada,
+// "grid" = las de cada bloque de sección. `compactMobile`: en móvil se vuelve
+// una fila con solo título y fecha.
 import Cover from './Cover.astro';
 import type { Article } from '../lib/api';
-import { notaHref } from '../lib/format';
-import { timeAgo } from '../lib/format';
+import { notaHref, timeAgo } from '../lib/format';
 
 interface Props {
   article: Article;
-  variant: 'hero' | 'grid';
+  variant: 'lead' | 'hero' | 'grid';
   featured?: boolean;
+  compactMobile?: boolean;
 }
-const { article: a, variant, featured = false } = Astro.props;
+const { article: a, variant, featured = false, compactMobile = false } = Astro.props;
 const href = notaHref(a.slug);
+const lead = variant === 'lead';
+const Heading = variant === 'grid' ? 'h3' : 'h2';
 ---
-{variant === 'hero' ? (
-  <article>
-    <a href={href}>
-      <Cover coverUrl={a.cover_image_url} section={a.section} class={`ratio-4-3${featured ? ' featured' : ''}`} style="margin-bottom:10px;" eager={featured} />
-      <div class="eyebrow" style="margin-bottom:6px;">{a.section.toUpperCase()}</div>
-      <h2 class="card-title" style="font-size:17px;line-height:1.3;margin-bottom:6px;">{a.title}</h2>
-    </a>
-    <p class="card-dek" style="margin-bottom:8px;">{a.dek}</p>
-    <div class="card-byline">Por {a.author_name} &middot; {timeAgo(a.published_at)}</div>
-  </article>
-) : (
-  <article>
-    <a href={href} aria-label={`Leer: ${a.title}`}><Cover coverUrl={a.cover_image_url} section={a.section} class="ratio-4-3" style="margin-bottom:8px;" /></a>
-    <div class="eyebrow" style="margin-bottom:5px;">{a.section.toUpperCase()}</div>
-    <h3 class="card-title" style="font-size:13px;margin-bottom:5px;font-weight:500;"><a href={href}>{a.title}</a></h3>
-    <p class="card-dek">{a.dek}</p>
-  </article>
-)}
+<article class:list={['ac', `ac-${variant}`, { 'ac-compact': compactMobile }]}>
+  {/* El título ya enlaza a la nota: la foto no repite parada de teclado ni lectura. */}
+  <a href={href} class="ac-cover" tabindex="-1" aria-hidden="true">
+    <Cover coverUrl={a.cover_image_url} section={a.section} class={`${lead ? 'ratio-16-9' : 'ratio-4-3'}${featured || lead ? ' featured' : ''}`} eager={featured || lead} imageWidth={lead ? 1200 : 640} imageHeight={lead ? 675 : 480} />
+  </a>
+  <div class="eyebrow">{a.section.toUpperCase()}</div>
+  <Heading class="card-title line-clamp-4"><a href={href}>{a.title}</a></Heading>
+  {a.dek && <p class="card-dek line-clamp-3">{a.dek}</p>}
+  {variant !== 'grid' && <div class="card-byline ac-byline">Por {a.author_name} &middot; {timeAgo(a.published_at)}</div>}
+  {compactMobile && <div class="card-byline ac-date">{timeAgo(a.published_at)}</div>}
+</article>
+
+<style>
+  .ac { min-width: 0; }
+  .ac-cover { display: block; margin-bottom: 10px; }
+  .eyebrow { margin-bottom: 6px; }
+  .card-title { font-size: 18px; margin-bottom: 6px; }
+  .ac-hero .card-title { font-size: 20px; }
+  .ac-lead .card-title { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.2; font-weight: 700; text-wrap: balance; margin-bottom: 10px; }
+  .card-dek { margin-bottom: 8px; }
+  .ac-date { display: none; }
+
+  @media (max-width: 639px) {
+    .ac-compact { padding-bottom: 14px; border-bottom: 0.5px solid var(--line); }
+    .ac-compact .ac-cover,
+    .ac-compact .eyebrow,
+    .ac-compact .card-dek,
+    .ac-compact .ac-byline { display: none; }
+    .ac-compact .card-title { font-size: 18px; line-height: 1.35; font-weight: 500; margin-bottom: 4px; }
+    .ac-compact .ac-date { display: block; }
+  }
+</style>

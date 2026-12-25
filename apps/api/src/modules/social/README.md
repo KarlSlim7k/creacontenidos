@@ -11,7 +11,10 @@ lo rechaza con 400. El video se queda en Drive, no pasa por el VPS.
 `is_tercer_tiempo` decide qué sale en el bloque Tercer Tiempo (portada y `/estudio/tercer-tiempo`).
 
 Rutas:
-- `GET  /api/public/social?network=tiktok&tercer_tiempo=1` (público, con rate limit)
+- `GET  /api/public/social?network=tiktok&tercer_tiempo=1&limit=12&offset=0` (público, con rate limit;
+  `limit` máximo 50, `author_name` llega `null` si es una URL)
+- `GET  /api/public/social/:id/thumb` (público: miniatura webp de hasta 640px que descarga el
+  servidor, para no conectar al visitante con terceros; 404 si no hay; caché de 1 día)
 - `GET  /api/public/social/:id/embed` (público, on-demand)
 - `GET  /api/admin/social` (autenticado)
 - `GET  /api/admin/social/:id/embed` (autenticado, incluye borradores)

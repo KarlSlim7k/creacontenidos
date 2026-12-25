@@ -8,7 +8,7 @@ export function renderNav(): string {
   return navItemsAll.filter((n) => allowed.indexOf(n.id) !== -1).map((n) => {
     const active = state.screen === n.id;
     const label = (n.id === 'ideas' && state.user!.role === 'colaborador') ? 'Mis ideas' : n.label;
-    return `<button type="button" class="padmin-nav-item${active ? ' active' : ''}" data-action="goto" data-id="${n.id}">${esc(label)}</button>`;
+    return `<button type="button" class="padmin-nav-item${active ? ' active' : ''}" data-action="goto" data-id="${n.id}"${active ? ' aria-current="page"' : ''}>${esc(label)}</button>`;
   }).join('');
 }
 
@@ -33,15 +33,19 @@ export function renderBellAndNotifs(): string {
   if (state.showNotifications) {
     const lastSeen = getLastNotifSeen();
     let itemsHtml: string;
-    if (!notifs) itemsHtml = '<div class="padmin-notif-item"><p>Cargando…</p></div>';
-    else if (!notifs.length) itemsHtml = '<div class="padmin-notif-item"><p>Sin actividad reciente.</p></div>';
-    else itemsHtml = notifs.map((n) => {
+    // Un fallo no puede pasar por "cargando" ni por "sin actividad".
+    const errorItem = state.notifError
+      ? '<div class="padmin-notif-item"><p>No se pudieron cargar las notificaciones.</p><button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="refresh-screen" data-id="notifs">Reintentar</button></div>'
+      : '';
+    if (!notifs) itemsHtml = errorItem || '<div class="padmin-notif-item"><p>Cargando…</p></div>';
+    else if (!notifs.length) itemsHtml = errorItem || '<div class="padmin-notif-item"><p>Sin actividad reciente.</p></div>';
+    else itemsHtml = errorItem + notifs.map((n) => {
       const isNew = !lastSeen || n.created_at > lastSeen;
       return `<div class="padmin-notif-item${isNew ? ' unread' : ''}"><p>${isNew ? '<span class="padmin-notif-dot"></span>' : ''}${esc(n.detail || n.action)}</p><p class="padmin-notif-time">${esc(relativeTime(n.created_at))}</p></div>`;
     }).join('');
 
     const clearBtn = (notifs && notifs.length > 0)
-      ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="clear-notifications" style="font-size:10px;padding:2px 6px;" title="Limpiar y marcar todas como leídas">${icon('trash', { size: 10, style: 'vertical-align:-1px;margin-right:2px;' })} Limpiar</button>`
+      ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="clear-notifications" title="Limpiar y marcar todas como leídas">${icon('trash', { size: 10, style: 'vertical-align:-1px;margin-right:2px;' })} Limpiar</button>`
       : '';
 
     panel = `<div class="padmin-notif-panel">
@@ -79,19 +83,26 @@ export function renderSoundToggle(): string {
   return `<button type="button" class="padmin-sound-toggle${muted ? ' muted' : ''}" data-action="toggle-sound" title="${label}" aria-label="${label}" aria-pressed="${muted ? 'true' : 'false'}">${icon}</button>`;
 }
 
+// Bajo 1180px la barra va arriba y Actualizar y la campana suben junto al menú. Se
+// pintan en un solo sitio para que haya una sola campana y el orden de tabulación sea
+// el que se ve; main.ts repinta al cruzar el ancho. (?.: el check de Node no lo tiene.)
+export const topBarQuery = window.matchMedia?.('(max-width: 1180px)');
+
 export function renderSidebar(): string {
+  const topBar = !!topBarQuery?.matches;
   const toggleIcon = state.mobileNavOpen
     ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
     : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   return `<nav class="padmin-sidebar${state.mobileNavOpen ? ' nav-open' : ''}" aria-label="Secciones del panel">
-    <div class="padmin-sidebar-brand"><img src="${import.meta.env.BASE_URL}assets/img/logo-crea.png" alt="CREA"><span class="badge">PANEL</span>
+    <div class="padmin-sidebar-brand"><img src="${import.meta.env.BASE_URL}assets/img/logo-crea.png" alt="CREA"><span class="badge">Panel</span>
+      ${topBar ? `<span class="padmin-account-actions">${renderRefreshButton()}${renderBellAndNotifs()}</span>` : ''}
       <button type="button" class="padmin-menu-toggle" data-action="toggle-mobile-nav" aria-label="Menú" aria-expanded="${state.mobileNavOpen ? 'true' : 'false'}">${toggleIcon}</button>
     </div>
     <div class="padmin-nav">${renderNav()}</div>
     <div class="padmin-account">
       <div class="padmin-account-row">
         <div><p class="padmin-account-name">${esc(state.user!.name)}</p><p class="padmin-account-role">${esc(roleLabels[state.user!.role] || state.user!.role)}</p></div>
-        <span class="padmin-account-actions">${renderRefreshButton()}${renderSoundToggle()}${renderBellAndNotifs()}</span>
+        <span class="padmin-account-actions">${topBar ? '' : renderRefreshButton()}${renderSoundToggle()}${topBar ? '' : renderBellAndNotifs()}</span>
       </div>
       <button type="button" class="padmin-logout" data-action="logout">Cerrar sesión</button>
     </div>
