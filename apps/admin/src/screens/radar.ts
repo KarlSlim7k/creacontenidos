@@ -371,7 +371,7 @@ function renderRadarManual(): string {
     </div>
 
     <!-- Layout de dos columnas: formulario a la izquierda y resultados inmediatos a la derecha -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(360px, 1fr));gap:18px;align-items:start;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(360px, 100%), 1fr));gap:18px;align-items:start;">
       <!-- Columna Izquierda: Formulario y Presets -->
       <div>
         <div class="padmin-card" style="padding:20px;margin-bottom:16px;">
@@ -604,7 +604,7 @@ function renderRadarCompetencia(): string {
           <div style="min-width:0;"><span class="padmin-radar-post-text" title="${esc(text)}">${esc(text.slice(0, 160))}${text.length > 160 ? '…' : ''}</span>
             ${safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--brand);text-decoration:none;margin-top:2px;">${icon('externalLink', { size: 10 })} Ver post original</a>` : ''}</div>
           <span class="padmin-t-small">${p.post_date ? new Date(p.post_date).toLocaleDateString('es-MX') : '—'}</span>
-          <span style="font-size:12px;font-weight:600;color:var(--text);">${inter}</span>
+          <span data-label="Interacciones" style="font-size:12px;font-weight:600;color:var(--text);">${inter}</span>
           <span>${badge(p.analyzed ? 'analizado' : 'nuevo')}</span>
           <span style="display:flex;gap:4px;flex-wrap:wrap;">
             ${canManage ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" title="Crear idea en la bandeja a partir de esta publicación" data-action="competitor-to-idea" data-id="${p.id}">${icon('arrowRight', { size: 10, style: 'vertical-align:-1px;' })} Idea</button>` : ''}
@@ -836,7 +836,7 @@ function renderRadarTemas(): string {
     ` : ''}
 
     <div class="padmin-card">
-      <div class="padmin-table-head padmin-cols-radar" style="grid-template-columns: 36px minmax(160px, 1.6fr) 100px 70px 92px 80px 132px 120px;">
+      <div class="padmin-table-head padmin-cols-radar">
         <span><input type="checkbox" aria-label="Seleccionar todos en esta página" data-action="toggle-radar-select-all"${allPageSelected ? ' checked' : ''}></span>
         <span>TEMA</span>
         <span>FUENTE</span>
@@ -852,15 +852,15 @@ function renderRadarTemas(): string {
           ? esc(r.known_facts.slice(0, 90)) + (r.known_facts.length > 90 ? '…' : '')
           : (r.source_count != null ? `${r.source_count} fuente(s)` : '');
 
-        return `<div class="padmin-table-row clickable padmin-radar-row padmin-cols-radar" style="grid-template-columns: 36px minmax(160px, 1.6fr) 100px 70px 92px 80px 132px 120px;align-items:center;background:${isSelected ? 'var(--brand-soft,#f0fdf4)' : 'transparent'};">
+        return `<div class="padmin-table-row clickable padmin-radar-row padmin-cols-radar" style="background:${isSelected ? 'var(--brand-soft,#f0fdf4)' : 'transparent'};">
           <div style="display:flex;align-items:center;">
             <input type="checkbox" data-action="toggle-radar-topic-select" data-id="${r.id}" aria-label="Seleccionar tema ${esc(r.title)}"${isSelected ? ' checked' : ''}>
           </div>
-          <div style="min-width:0;" data-action="open-radar" data-id="${r.id}"><span style="font-size:13px;color:var(--text);display:block;font-weight:500;">${esc(r.title)}</span>${sub ? `<span style="font-size:11px;color:var(--text-mute);display:block;margin-top:2px;">${sub}</span>` : ''}</div>
+          <div class="padmin-cell-main" data-action="open-radar" data-id="${r.id}"><span style="font-size:13px;color:var(--text);display:block;font-weight:500;">${esc(r.title)}</span>${sub ? `<span style="font-size:11px;color:var(--text-mute);display:block;margin-top:2px;">${sub}</span>` : ''}</div>
           <span class="padmin-t-mute">${esc(r.source || '—')}</span>
-          <span style="font-size:12px;color:var(--text);font-weight:600;">${r.mentions}</span>
-          <span>${confidenceBadge(r.confidence)}</span>
-          <span>${scoreBadge(r.crea_score)}</span>
+          <span data-label="Interés" style="font-size:12px;color:var(--text);font-weight:600;">${r.mentions}</span>
+          <span data-label="Confianza">${confidenceBadge(r.confidence)}</span>
+          <span data-label="Score">${scoreBadge(r.crea_score)}</span>
           ${verificationBadge(r.verification_status)}
           <span style="display:flex;gap:4px;justify-content:flex-end;">
             <button type="button" title="Ver ficha" aria-label="Ver ficha de verificación" data-action="open-radar" data-id="${r.id}" class="padmin-icon-btn">${icon('eye', { size: 12 })}</button>

@@ -55,7 +55,7 @@ function commColumn(title: string, stage: string, color: string, clients: Client
           ${c.business_name ? `<p style="font-size:11px;color:var(--text-mute);margin:0 0 6px;">${esc(c.business_name)}</p>` : ''}
           ${c.interest ? `<p class="padmin-row-meta" style="margin-bottom:6px;font-size:11px;">${esc(c.interest)}</p>` : ''}
           
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div style="display:flex;flex-wrap:wrap;gap:2px 8px;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <span style="font-size:12px;font-weight:600;color:${color};">${esc(c.estimated_value || '—')}</span>
             <span style="font-size:10px;color:${isStale ? 'var(--danger)' : 'var(--mute-2)'};font-weight:${isStale ? '600' : '400'};display:inline-flex;align-items:center;gap:3px;" title="${c.last_contact_at ? new Date(c.last_contact_at).toLocaleString('es-MX') : 'Sin registro'}">
               ${isStale ? icon('alert', { size: 11 }) : ''}${c.last_contact_at ? `Contacto: hace ${days}d` : 'Sin contacto'}
@@ -126,7 +126,7 @@ export function renderComercial(): string {
 
     <!-- Barra de búsqueda y resumen -->
     <div class="padmin-card padmin-pipeline-action-bar" style="margin-bottom:16px;">
-      <div style="display:flex;align-items:center;gap:10px;flex:1;max-width:380px;">
+      <div style="display:flex;align-items:center;gap:10px;flex:1 1 220px;max-width:380px;">
         <input id="comercial-search-input" type="search" placeholder="Buscar por nombre, negocio o paquete…" value="${esc(state.comercialSearch || '')}" style="width:100%;font-size:12px;padding:6px 10px;border-radius:6px;border:0.5px solid var(--line-soft);background:var(--bg-admin);color:var(--text);">
         ${state.comercialSearch ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="clear-comercial-search" style="padding:4px 8px;">&times;</button>` : ''}
       </div>
