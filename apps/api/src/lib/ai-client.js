@@ -302,28 +302,36 @@ async function detectCompetitorPosts(competitors) {
 // (competitor_posts, source_platform='facebook'). A diferencia de detectTopics/
 // detectCompetitorPosts, acá NO se busca en la web — el texto ya viene dado por
 // el scraper — así que basta chatComplete (Nous) en vez de Perplexity.
-// De 3 en 3: con lotes grandes el modelo contesta en prosa o se salta publicaciones,
-// y el cruce con `posts` es por posición. Un lote que falla dos veces queda como
-// objetos vacíos: el tema se crea igual con el texto de la publicación.
+// De 3 en 3: con lotes grandes el modelo contesta en prosa, manda JSON roto o se
+// salta publicaciones, y el cruce con `posts` es por posición. Un lote que falla se
+// parte en publicaciones sueltas; si una falla dos veces queda como objeto vacío y
+// el tema se crea igual con su texto.
 const FB_TOPICS_BATCH = 3;
 
 async function enrichFacebookTopics(posts) {
   const enriched = [];
   for (let i = 0; i < posts.length; i += FB_TOPICS_BATCH) {
-    const batch = posts.slice(i, i + FB_TOPICS_BATCH);
-    let result = null;
-    for (let attempt = 1; attempt <= 2 && !result; attempt++) {
-      try {
-        const reply = await enrichFacebookBatch(batch);
-        if (!Array.isArray(reply) || reply.length !== batch.length) throw new Error(`se esperaban ${batch.length} temas`);
-        result = reply;
-      } catch (err) {
-        console.warn(`enrichFacebookTopics intento ${attempt}: ${err.message}`);
-      }
-    }
-    enriched.push(...(result || batch.map(() => ({}))));
+    enriched.push(...await enrichFacebookSafe(posts.slice(i, i + FB_TOPICS_BATCH)));
   }
   return enriched;
+}
+
+async function enrichFacebookSafe(batch, attempt = 1) {
+  try {
+    const reply = await enrichFacebookBatch(batch);
+    // Con una sola publicación a veces llega el objeto suelto, sin array.
+    const list = batch.length === 1 && !Array.isArray(reply) ? [reply] : reply;
+    if (!Array.isArray(list) || list.length !== batch.length) throw new Error(`se esperaban ${batch.length} temas`);
+    return list;
+  } catch (err) {
+    console.warn(`enrichFacebookTopics (${batch.length} post, intento ${attempt}): ${err.message}`);
+    if (batch.length > 1) {
+      const singles = [];
+      for (const post of batch) singles.push(...await enrichFacebookSafe([post]));
+      return singles;
+    }
+    return attempt < 2 ? enrichFacebookSafe(batch, attempt + 1) : [{}];
+  }
 }
 
 async function enrichFacebookBatch(posts) {
