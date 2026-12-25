@@ -1028,6 +1028,7 @@ router.post('/signal-providers/:id/rotate', requireAuth, requireRole('director')
 });
 
 router.listActiveFacebookAccounts = listActiveFacebookAccounts;
+router.generateTopicsFromFacebookPosts = generateTopicsFromFacebookPosts;
 router.scanFacebookCompetitors = scanFacebookCompetitors;
 
 module.exports = router;

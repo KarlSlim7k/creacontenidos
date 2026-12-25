@@ -302,7 +302,31 @@ async function detectCompetitorPosts(competitors) {
 // (competitor_posts, source_platform='facebook'). A diferencia de detectTopics/
 // detectCompetitorPosts, acá NO se busca en la web — el texto ya viene dado por
 // el scraper — así que basta chatComplete (Nous) en vez de Perplexity.
+// De 3 en 3: con lotes grandes el modelo contesta en prosa o se salta publicaciones,
+// y el cruce con `posts` es por posición. Un lote que falla dos veces queda como
+// objetos vacíos: el tema se crea igual con el texto de la publicación.
+const FB_TOPICS_BATCH = 3;
+
 async function enrichFacebookTopics(posts) {
+  const enriched = [];
+  for (let i = 0; i < posts.length; i += FB_TOPICS_BATCH) {
+    const batch = posts.slice(i, i + FB_TOPICS_BATCH);
+    let result = null;
+    for (let attempt = 1; attempt <= 2 && !result; attempt++) {
+      try {
+        const reply = await enrichFacebookBatch(batch);
+        if (!Array.isArray(reply) || reply.length !== batch.length) throw new Error(`se esperaban ${batch.length} temas`);
+        result = reply;
+      } catch (err) {
+        console.warn(`enrichFacebookTopics intento ${attempt}: ${err.message}`);
+      }
+    }
+    enriched.push(...(result || batch.map(() => ({}))));
+  }
+  return enriched;
+}
+
+async function enrichFacebookBatch(posts) {
   const { VERIFICATION_JSON_SPEC } = require('./topic-verification');
   const fecha = new Date().toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
   const system = `Eres un analista de tendencias y verificación para un medio editorial en Perote, Veracruz, México. Hoy es ${fecha}. Vas a recibir publicaciones YA recopiladas de Facebook — no busques nada, solo analiza el texto. Un solo post de red social suele ser source_count=1 y kind social; no marques verified sin fuente primaria o corroboración.`;

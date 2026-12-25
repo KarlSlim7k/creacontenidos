@@ -97,7 +97,7 @@ function startApiWithLogs(env) {
   // gastaría en Perplexity por corrida) y el happy path del paso 6 dispara
   // generateTopicsFromFacebookPosts → chatComplete (gastaría en Nous). Sin keys
   // ambas llamadas fallan de forma que los asserts ya toleran: perplexity → 500
-  // aceptado, y el route atrapa el error de topics y responde 200 con topics [].
+  // aceptado, y los topics se arman con el texto del post.
   const proc = startApi({ port: PORT, env: { PERPLEXITY_API_KEY: '', NOUS_PORTAL_API_KEY: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   proc.stdout.on('data', (d) => process.stdout.write(`[api] ${d}`));
   proc.stderr.on('data', (d) => process.stderr.write(`[api] ${d}`));
