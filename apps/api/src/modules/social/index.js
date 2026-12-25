@@ -189,7 +189,9 @@ function buildEmbedHtml(network, externalUrl, title) {
   if (network === 'drive') {
     const file = parseDriveUrl(externalUrl);
     if (!file) return null;
-    return '<iframe src="' + driveUrl(file, 'preview') + '" title="' + safeTitle + '" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;min-height:280px;border:0;"></iframe>';
+    // credentialless: con sesión de Google, Drive puede desviar el marco a accounts.google.com,
+    // que frame-src bloquea ("contenido bloqueado"). Sin cookies carga siempre como anónimo.
+    return '<iframe credentialless src="' + driveUrl(file, 'preview') + '" title="' + safeTitle + '" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy" style="width:100%;height:100%;min-height:280px;border:0;"></iframe>';
   }
   // Facebook: el Video Plugin y Post Plugin (facebook.com/plugins/...) son públicos y no
   // requieren App Token. Cubre videos, reels, emisiones en vivo de Tercer Tiempo y posts.

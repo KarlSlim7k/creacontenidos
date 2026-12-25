@@ -184,6 +184,7 @@ async function checkEmbeds(get) {
   ]) {
     const { embed_html: html } = await embed({ network, external_url: url, title: '  ' });
     assert.ok(html.includes(`title="Video de ${name}"`), network + ': ' + html);
+    assert.equal(html.includes('<iframe credentialless '), network === 'drive', 'solo Drive se carga sin cookies: ' + network);
   }
   const instagram = await embed({ network: 'instagram', external_url: 'https://instagram.com/p/a"onload="x' });
   assert.match(instagram.embed_html, /src="https:\/\/www\.instagram\.com\/p\/a%22onload=%22x\/embed"/);
