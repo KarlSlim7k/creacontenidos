@@ -114,6 +114,15 @@ app.get('/sitemap.xml', async (req, res, next) => {
       const lastmod = mag.published_at ? `<lastmod>${new Date(mag.published_at).toISOString()}</lastmod>` : '';
       urls.push(`<url><loc>${loc}</loc>${lastmod}</url>`);
     }
+    const { rows: videos } = await pool.query(
+      'SELECT id, program, updated_at FROM social_posts WHERE is_published = true ORDER BY id DESC LIMIT 5000'
+    );
+    for (const program of new Set(videos.map((v) => v.program || 'none'))) {
+      urls.push(`<url><loc>${xmlEsc(base + '/producciones/' + socialRouter.PROGRAM_SLUGS[program])}</loc></url>`);
+    }
+    for (const v of videos) {
+      urls.push(`<url><loc>${xmlEsc(base + '/producciones/video/' + v.id)}</loc><lastmod>${new Date(v.updated_at).toISOString()}</lastmod></url>`);
+    }
     for (const author of new Set(rows.map((r) => r.author_name).filter(Boolean))) {
       urls.push(`<url><loc>${xmlEsc(base + '/perfil/' + encodeURIComponent(author))}</loc></url>`);
     }

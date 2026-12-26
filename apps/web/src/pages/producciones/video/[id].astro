@@ -1,0 +1,83 @@
+---
+import EditorialLayout from '../../../layouts/EditorialLayout.astro';
+import EmptyState from '../../../components/EmptyState.astro';
+import ShareButtons from '../../../components/ShareButtons.astro';
+import SocialEmbed from '../../../components/SocialEmbed.astro';
+import VideoCard from '../../../components/VideoCard.astro';
+import { creaApi, ApiError, OFFLINE_STATE, type SocialPost } from '../../../lib/api';
+import { providerName, videoRatio } from '../../../lib/format';
+import { airDate, programaDe, programaHref, videoHref, videoTitle } from '../../../lib/programas';
+
+const id = Astro.params.id || '';
+let post: (SocialPost & { prev: SocialPost | null; next: SocialPost | null }) | null = null;
+try {
+  post = await creaApi(`/api/public/social/${encodeURIComponent(id)}`);
+} catch (err) {
+  if (err instanceof ApiError && err.status === 404) return Astro.rewrite('/404');
+  Astro.response.status = 502;
+}
+
+const site = 'https://crea-contenidos.com';
+const programa = programaDe(post?.program ?? null);
+const title = post ? videoTitle(post) : 'Video';
+const date = post ? airDate(post) : null;
+// "Tercer Tiempo · Ep. 86" dice más al compartir que el título del en vivo.
+const shareTitle = post?.program && post.episode_number ? `${programa.name} · Ep. ${post.episode_number}` : title;
+const neighbors = post ? [{ label: 'Anterior', video: post.prev }, { label: 'Siguiente', video: post.next }].filter((n) => n.video) : [];
+---
+<EditorialLayout
+  title={shareTitle}
+  description={`${[title, date].filter(Boolean).join(' · ')}. Video de CREA Contenidos, Perote, Veracruz.`}
+  ogImage={post?.thumbnail_url ? `${site}/api/public/social/${post.id}/thumb?og=1` : undefined}
+  noJsWarning="CREA Contenidos necesita JavaScript para mostrar el video."
+>
+  <main class="container video-page">
+    {!post ? (
+      <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} cta={{ href: '/producciones', label: 'Ver producciones' }} />
+    ) : (
+      <>
+        <a href={programaHref(programa)} class="video-page__back">&larr; {programa.name}</a>
+        <SocialEmbed
+          id={post.id}
+          network={post.network}
+          ratio={videoRatio(post)}
+          title={title}
+          hasThumb={Boolean(post.thumbnail_url)}
+          thumbSrc={post.thumbnail_url ? `/api/public/social/${post.id}/thumb?og=1` : undefined}
+          externalUrl={post.external_url}
+        />
+        {post.episode_number && <p class="video-page__episode">Episodio {post.episode_number}</p>}
+        <h1 class="video-page__h1">{title}</h1>
+        {date && <p class="video-page__date">{date}</p>}
+        <ShareButtons url={site + videoHref(post.id)} title={shareTitle} />
+        {post.network !== 'drive' && (
+          <a class="video-page__external" href={post.external_url} target="_blank" rel="noopener noreferrer">Ver en {providerName(post.network)} &rarr;</a>
+        )}
+
+        {neighbors.length > 0 && (
+          <nav class="video-page__more" aria-label={`Más de ${programa.name}`}>
+            {neighbors.map(({ label, video }) => (
+              <div class:list={{ 'video-page__next': label === 'Siguiente' }}>
+                <p class="video-page__label">{label}</p>
+                <VideoCard post={video!} compact inProgram />
+              </div>
+            ))}
+          </nav>
+        )}
+      </>
+    )}
+  </main>
+</EditorialLayout>
+
+<style>
+  .video-page { max-width: 960px; padding-top: 20px; padding-bottom: 40px; }
+  .video-page__back { display: inline-flex; align-items: center; min-height: 32px; margin-bottom: 8px; font-size: 13px; color: var(--accent-text); }
+  .video-page__episode { margin: 16px 0 0; font-size: 13px; font-weight: 600; color: var(--brand); }
+  .video-page__h1 { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; margin: 6px 0; overflow-wrap: anywhere; }
+  .video-page__date { margin: 0 0 16px; font-size: 14px; color: var(--text-mute); }
+  .video-page__external { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; text-decoration: underline; color: var(--text); }
+  .video-page__more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .video-page__next { grid-column: 2; }
+  .video-page__label { margin: 0 0 8px; font-size: 13px; color: var(--text-mute); }
+  @media (min-width: 640px) { .video-page__more { grid-template-columns: repeat(2, minmax(0, 280px)); justify-content: space-between; } }
+</style>

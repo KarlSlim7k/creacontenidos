@@ -11,7 +11,9 @@ export const NAV_LINKS = [
 
 export function ariaCurrent(pathname: string, href: string): 'page' | undefined {
   try {
-    return decodeURIComponent(pathname).replace(/\/$/, '') === decodeURIComponent(href) ? 'page' : undefined;
+    const path = decodeURIComponent(pathname).replace(/\/$/, '');
+    // Las páginas de programa y de video siguen siendo Producciones.
+    return path === decodeURIComponent(href) || (href === '/producciones' && path.startsWith('/producciones/')) ? 'page' : undefined;
   } catch {
     return undefined; // URL mal codificada (la 404 también pinta el menú)
   }

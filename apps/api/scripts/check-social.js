@@ -21,7 +21,7 @@ async function main() {
   runSeed();
 
   const pool = createPool();
-  const server = startApi({ port: PORT, stdio: 'inherit' });
+  const server = startApi({ port: PORT, stdio: 'inherit', env: { INTERNAL_API_BASE: BASE } });
 
   try {
     await waitForHealth(BASE);
@@ -155,6 +155,44 @@ async function main() {
       assert.deepStrictEqual(await patchDraft({ position: 97 }), [200, 'Feria']);
     } finally {
       await fetch(`${BASE}/api/admin/social/${draftId}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + directorToken } });
+    }
+
+    // 7e) Página por video: filtro por programa, vecinos, imagen para compartir y páginas.
+    const json = async (path) => (await fetch(`${BASE}${path}`)).json();
+    const inProgram = await json('/api/public/social?program=tercer_tiempo&limit=50');
+    assert.ok(inProgram.length && inProgram.every((p) => p.program === 'tercer_tiempo'), 'filtro por programa');
+    assert.ok((await json('/api/public/social?program=none&limit=50')).every((p) => p.program === null));
+    const newer = await (await fetch(`${BASE}/api/admin/social`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
+      body: JSON.stringify({ external_url: `https://www.tiktok.com/@a/video/${Date.now()}`, title: 'Episodio 16', program: 'tercer_tiempo', episode_number: 16, aired_at: '2026-12-28' }),
+    })).json();
+    try {
+      const single = await json(`/api/public/social/${createdId}`);
+      assert.deepStrictEqual([single.id, single.next && single.next.id], [createdId, newer.id], 'el siguiente es el más nuevo');
+      assert.strictEqual((await json(`/api/public/social/${newer.id}`)).prev.id, createdId);
+      for (const bad of ['999999999', 'abc']) assert.strictEqual((await fetch(`${BASE}/api/public/social/${bad}`)).status, 404, bad);
+
+      const share = await fetch(`${BASE}/api/public/social/${createdId}/thumb?og=1`);
+      assert.match(share.headers.get('content-type') || '', /image\/jpeg/);
+      const size = await require('sharp')(Buffer.from(await share.arrayBuffer())).metadata();
+      assert.deepStrictEqual([size.width, size.height], [1200, 630]);
+
+      const page = await fetch(`${BASE}/producciones/video/${createdId}`);
+      const html = await page.text();
+      assert.strictEqual(page.status, 200);
+      assert.ok(html.includes('content="Tercer Tiempo · Ep. 15 · CREA Contenidos"'), 'título al compartir');
+      assert.ok(html.includes(`/api/public/social/${createdId}/thumb?og=1"`), 'imagen al compartir');
+      for (const path of ['/producciones', '/producciones/tercer-tiempo', '/producciones/mas-videos']) {
+        assert.strictEqual((await fetch(BASE + path)).status, 200, path);
+      }
+      for (const path of ['/producciones/no-existe', '/producciones/video/999999999']) {
+        assert.strictEqual((await fetch(BASE + path)).status, 404, path);
+      }
+      const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
+      assert.ok(sitemap.includes(`/producciones/video/${createdId}<`) && sitemap.includes('/producciones/tercer-tiempo<'), 'sitemap');
+    } finally {
+      await fetch(`${BASE}/api/admin/social/${newer.id}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + directorToken } });
     }
 
     // 8) Conflicto por URL duplicada.

@@ -2,5 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 Disallow: /api/
+# Las imágenes que muestran las redes al compartir un enlace.
+Allow: /api/public/images/
+Allow: /api/public/social/*/thumb
 
 Sitemap: https://crea-contenidos.com/sitemap.xml
