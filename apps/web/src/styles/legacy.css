@@ -329,7 +329,7 @@ body.theme-estudio .mobile-menu nav a[aria-current="page"] { color: var(--accent
 /* ---------- chips ---------- */
 .chip {
   display: inline-block; padding: 7px 14px; border-radius: 20px; font-size: 13px;
-  font-weight: 500; border: 0.5px solid var(--line); background: transparent; color: var(--text);
+  font-weight: 500; border: 0.5px solid var(--field, var(--line)); background: transparent; color: var(--text);
 }
 .chip:has(input:checked) { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 /* Opciones de interés del formulario: radios nativos con aspecto de chip. */
@@ -345,7 +345,7 @@ body.theme-estudio .chip:has(input:focus-visible) { outline-color: var(--accent)
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label { font-size: 13px; color: var(--text-mute); }
 .field input, .field textarea {
-  border: 0.5px solid var(--line); border-radius: 6px; background: var(--bg-2);
+  border: 0.5px solid var(--field, var(--line)); border-radius: 6px; background: var(--bg-2);
   color: var(--text); font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px;
 }
 .field textarea { resize: vertical; min-height: 90px; }

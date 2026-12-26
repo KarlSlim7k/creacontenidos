@@ -220,6 +220,8 @@ Abre `http://localhost:4000/estudio`.
 
 ### Fase 4. Detalles
 
+> **Hecha el 25-dic-2026.** Borde de campos 4.53:1. Favicon de 655 a 13 KB. Todas las páginas de Estudio comparten `og-estudio.jpg`. Salto al cargar de 0.000 en Contacto (era 0.107); la causa era el cambio de fuente. LCP con celular simulado: portada 2.2 s, Contacto 1.7 s, Tercer Tiempo 1.9 s. Falta ver en un teléfono Android real y probar la vista previa en Facebook y WhatsApp ya publicado.
+
 | # | Archivo y cambio | Se acepta cuando | Verificación | Tamaño |
 |---|---|---|---|---|
 | 4.1 | `tokens.css` y `legacy.css`: variable `--field: #73857A` en `body.theme-estudio` y `border-color: var(--field, var(--line))` en campos y opciones | Borde con 3:1 o más; Editorial no cambia | Medir el borde | S |

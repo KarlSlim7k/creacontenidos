@@ -1,8 +1,14 @@
 /* CREA Contenidos — design tokens (brief: uploads/CREA_Brief_Diseno_ClaudeDesign.md) */
 
+/* Fuentes del sistema ajustadas al tamaño de Inter y Roboto Slab, para que la página
+   no salte cuando llegan. Georgia y Arial: computadora y iPhone; Noto Serif y Roboto: Android. */
+@font-face { font-family: 'Inter Local'; src: local('Arial'), local('Roboto'); size-adjust: 106.5%; ascent-override: 91%; descent-override: 22.5%; line-gap-override: 0%; }
+@font-face { font-family: 'Slab Georgia'; src: local('Georgia'); size-adjust: 107%; ascent-override: 98%; descent-override: 25.2%; line-gap-override: 0%; }
+@font-face { font-family: 'Slab Noto'; src: local('Noto Serif'); size-adjust: 99.4%; ascent-override: 105.6%; descent-override: 27.2%; line-gap-override: 0%; }
+
 :root {
-  --font-display: 'Roboto Slab', serif;
-  --font-body: 'Inter', sans-serif;
+  --font-display: 'Roboto Slab', 'Slab Georgia', 'Slab Noto', serif;
+  --font-body: 'Inter', 'Inter Local', sans-serif;
 }
 
 /* Portal editorial — modo claro, tipo papel */
@@ -28,6 +34,7 @@ body.theme-estudio {
   --text: #F2EFE6;     /* Cream */
   --text-mute: #A9B3AA;/* Mute */
   --line: #33433A;     /* Line */
+  --field: #73857A;    /* Borde de campos y opciones: 3:1 o más sobre el fondo */
   --accent: #E89A3C;   /* Ochre */
   --accent-text: #3A2811; /* Ochre dark (texto sobre ochre) */
   --brand: #7CB084;    /* Pine (acento secundario) */
