@@ -1,35 +1,17 @@
 ---
 import EstudioLayout from '../../layouts/EstudioLayout.astro';
-import LeadForm from '../../components/LeadForm.astro';
-
-// La misma lista está en el panel: apps/admin/src/screens/configuracion.ts.
-const CHIP_OPTIONS = ['Campaña digital', 'Video', 'Patrocinar un programa', 'Publicidad en el sitio', 'Aún no sé'];
-const pedido = Astro.url.searchParams.get('interes') ?? '';
-const interes = CHIP_OPTIONS.includes(pedido) ? pedido : 'Aún no sé';
+import ContactoEstudio from '../../components/estudio/ContactoEstudio.astro';
 ---
 <EstudioLayout
   title="Contacto comercial"
-  description="Contacto comercial del Estudio CREA. Cuéntanos qué necesita tu marca y el equipo comercial te responde."
-  active="contacto"
+  description="Contacto comercial del Estudio CREA. Cuéntanos de tu negocio y el equipo comercial te contesta por correo o teléfono."
 >
-  <main class="container" style="padding-top:30px;padding-bottom:30px;">
-    <div class="eyebrow" style="margin-bottom:10px;">CONTACTO COMERCIAL</div>
-    <h1 style="font-size:30px;margin:0 0 8px;">Hablemos de tu marca</h1>
-    <p class="card-dek" style="margin:0 0 28px;max-width:480px;">Cuéntanos qué necesitas y un miembro del equipo comercial te responde.</p>
-
-    <div class="grid grid-2" style="gap:36px;">
-      <LeadForm variant="estudio-contacto" chipOptions={CHIP_OPTIONS} initialInterest={interes} />
-      <div>
-        <div class="panel" style="margin-bottom:16px;">
-          <div class="eyebrow" style="color:var(--text-mute);margin-bottom:14px;">CONTACTO DIRECTO</div>
-          <p style="font-size:15px;margin:0 0 4px;">Comercial: <a href="mailto:estudio@crea-contenidos.com" style="display:inline-block;padding:2px 0;color:inherit;text-decoration:underline;">estudio@crea-contenidos.com</a></p>
-          <p style="font-size:15px;margin:0 0 8px;">General: <a href="mailto:contacto@crea-contenidos.com" style="display:inline-block;padding:2px 0;color:inherit;text-decoration:underline;">contacto@crea-contenidos.com</a></p>
-          <p style="font-size:13px;color:var(--text-mute);margin:0;">Perote, Veracruz</p>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <a href="/estudio/servicios" style="font-size:15px;padding:2px 0;color:var(--brand);text-decoration:underline;">Ver catálogo de servicios</a>
-        </div>
-      </div>
-    </div>
-  </main>
+  <div class="es-page-only">
+    <ContactoEstudio titulo="h1" />
+  </div>
 </EstudioLayout>
+
+<style>
+  .es-page-only { padding: 28px 0 48px; }
+  @media (min-width: 960px) { .es-page-only { padding: 56px 0 72px; } }
+</style>

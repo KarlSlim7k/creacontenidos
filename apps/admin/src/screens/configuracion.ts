@@ -5,7 +5,7 @@ import { esc, loadingCard, errorCard, relativeTime, roleLabels, navItemsAll, bad
 import { isPwaInstalled, isIosDevice, pushSupported } from '../pwa';
 import { icon } from '../icons';
 
-// Misma lista que el formulario público: apps/web/src/pages/estudio/contacto.astro.
+// Misma lista que el formulario público: apps/web/src/components/LeadForm.astro.
 const SERVICE_INTERESTS = ['Campaña digital', 'Video', 'Patrocinar un programa', 'Publicidad en el sitio', 'Aún no sé'];
 
 function renderPwaInstallCard(): string {

@@ -1,15 +1,13 @@
 ---
 import '../styles/global.css';
 import EstudioHeader from '../components/estudio/EstudioHeader.astro';
-import EstudioMobileMenu from '../components/estudio/EstudioMobileMenu.astro';
 import FooterEstudio from '../components/estudio/FooterEstudio.astro';
 
 interface Props {
   title: string;
   description: string;
-  active?: 'servicios' | 'tercer-tiempo' | 'media-kit' | 'contacto';
 }
-const { title, description, active } = Astro.props;
+const { title, description } = Astro.props;
 const fullTitle = title.includes('CREA') ? title : `${title} · Estudio CREA`;
 const canonicalUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').toString();
 ---
@@ -36,15 +34,83 @@ const canonicalUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').
 <body class="theme-estudio">
 <a class="skip-link" href="#contenido">Saltar al contenido</a>
 
-<header class="container">
-  <EstudioHeader active={active} />
-</header>
+<EstudioHeader />
 
-<EstudioMobileMenu />
-
-<div id="contenido" tabindex="-1"></div>
-<slot />
+<main id="contenido" tabindex="-1">
+  <slot />
+</main>
 
 <FooterEstudio />
 </body>
 </html>
+
+<style is:global>
+  /* Estilos comunes de las páginas de Estudio. */
+  /* El pie queda abajo aunque la página sea corta. */
+  body.theme-estudio { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; line-height: 1.6; }
+  body.theme-estudio > :is(header, main, footer) { width: 100%; }
+  body.theme-estudio > main { flex: 1 0 auto; }
+  body.theme-estudio :is(h1, h2, h3) { font-weight: 500; line-height: 1.2; text-wrap: balance; }
+  body.theme-estudio h1 { font-size: clamp(32px, 4vw, 48px); line-height: 1.14; }
+  body.theme-estudio h2 { font-size: clamp(26px, 3vw, 34px); }
+  body.theme-estudio .btn { min-height: 48px; padding: 0 24px; font-size: 16px; font-weight: 600; }
+  body.theme-estudio .btn-accent:hover { background: #F0A951; }
+  body.theme-estudio figure { margin: 0; min-width: 0; }
+  @media (prefers-reduced-motion: reduce) { html:has(> body.theme-estudio) { scroll-behavior: auto; } }
+
+  .es-mute { color: var(--text-mute); }
+  .es-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+  .es-inline { display: inline-block; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+
+  .container.es-page { padding-top: 28px; padding-bottom: 48px; }
+  .es-page h1 { margin-bottom: 16px; }
+  .es-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .es-lead { font-size: 17px; color: var(--text-mute); max-width: 46ch; margin-bottom: 24px; }
+  .es-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+  .es-section { padding: 44px 0; border-top: 1px solid var(--line); }
+  .es-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; margin-bottom: 24px; }
+
+  /* Renglones: título, texto y acción. */
+  .es-rows { list-style: none; margin: 24px 0 0; padding: 0; }
+  .es-rows > li { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 6px; padding: 20px 0 12px; border-top: 1px solid var(--line); }
+  .es-rows > li:first-child { border-top: 0; padding-top: 0; }
+  .es-rows > li > h3 { font-size: 21px; }
+  body.theme-estudio .es-rows > li > h2 { font-size: clamp(21px, 2.2vw, 26px); }
+  .es-rows p { max-width: 58ch; }
+  .es-rows > li > div { justify-self: stretch; }
+  .es-rows--destaca > li:first-child > h3 { font-size: clamp(24px, 2.6vw, 30px); }
+  .es-rows--destaca > li:first-child p { font-size: 17px; }
+
+  /* Franja de Tercer Tiempo. */
+  .es-tt { background: var(--brand-bg); }
+  .es-tt-in { display: grid; justify-items: start; gap: 20px; }
+  .es-tt-in img { width: 132px; height: auto; }
+  .es-tt-in h2 { margin-bottom: 8px; }
+  .es-tt-in p { color: var(--text-mute); max-width: 56ch; }
+
+  .es-contact { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+  .es-contact :is(h1, h2) { margin-bottom: 12px; }
+  .es-mail { margin-top: 20px; }
+
+  /* VideoCard sin caja: la imagen manda. */
+  body.theme-estudio .video-card { background: transparent; border: 0; border-radius: 0; overflow: visible; }
+  body.theme-estudio .video-card__media { border-radius: 8px; }
+  /* La clase repetida gana al padding de la variante compacta. */
+  body.theme-estudio .video-card .video-card__meta.video-card__meta { padding: 12px 0 0; }
+  body.theme-estudio .video-card__network { text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+  @media (min-width: 960px) {
+    .container.es-page { padding-top: 56px; padding-bottom: 72px; }
+    .es-hero { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; }
+    .es-section { padding: 72px 0; }
+    .es-rows { margin-top: 32px; }
+    .es-rows > li { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 2fr); column-gap: 48px; padding: 28px 0; align-items: start; }
+    .es-rows > li:first-child { padding-top: 28px; border-top: 1px solid var(--line); }
+    .es-rows > li > .es-go { justify-self: end; margin-top: -8px; }
+    .es-rows--paquetes > li { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+    .es-tt { padding: 48px 0; }
+    .es-tt-in { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: stretch; gap: 40px; align-items: center; }
+    .es-tt-in img { width: 168px; }
+    .es-contact { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; }
+  }
+</style>

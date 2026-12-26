@@ -1,0 +1,96 @@
+---
+// Los cuatro servicios, definidos una sola vez. Sin `paquetes` es la versión de la
+// portada; con `paquetes` (puede venir vacío) es la de /estudio/servicios.
+import type { Service } from '../../lib/api';
+
+interface Props {
+  paquetes?: Service[];
+}
+const { paquetes } = Astro.props;
+const detallada = paquetes !== undefined;
+
+const SERVICIOS = [
+  {
+    nombre: 'Campañas y patrocinios digitales',
+    texto: 'Definimos qué decir, producimos el video o la nota y lo publicamos en nuestros programas y en el portal.',
+    interes: 'Campaña digital',
+    cta: 'Cotizar campaña',
+  },
+  {
+    nombre: 'Producción audiovisual',
+    texto: 'Grabamos tu anuncio o tu programa completo, con foro, cámaras y gráficos en pantalla.',
+    ejemplo: { href: '/producciones/video/1845', label: 'Los Cuentos de Wensis, episodio 1' },
+    interes: 'Video',
+    cta: 'Cotizar video',
+  },
+  {
+    nombre: 'Patrocinio de programas',
+    texto: 'Tu marca en pantalla y mencionada durante la transmisión de Tercer Tiempo.',
+    ejemplo: { href: '/producciones/video/1813', label: 'Picatrend en el episodio 75' },
+    formatos: 'Formatos: mención de entrada, segmento patrocinado y episodio completo.',
+    interes: 'Patrocinar un programa',
+    cta: 'Cotizar patrocinio',
+  },
+  {
+    nombre: 'Publicidad en el sitio',
+    texto: 'Tu marca dentro de crea-contenidos.com: banner, cintillo o logo en pantalla, y notas patrocinadas, siempre señaladas como tales.',
+    interes: 'Publicidad en el sitio',
+    cta: 'Cotizar publicidad',
+  },
+];
+
+type Fila = Partial<(typeof SERVICIOS)[number]> & { nombre: string; propios: Service[] };
+const filas: Fila[] = SERVICIOS.map((s) => ({ ...s, propios: paquetes?.filter((p) => p.cta_interest === s.interes) ?? [] }));
+const otros = paquetes?.filter((p) => !SERVICIOS.some((s) => s.interes === p.cta_interest)) ?? [];
+if (otros.length) filas.push({ nombre: 'Otros paquetes', propios: otros });
+
+// En la portada el formulario está en la misma página.
+const cotizar = (interes: string) =>
+  `${detallada ? '/estudio/contacto' : '/estudio'}?interes=${encodeURIComponent(interes)}${detallada ? '' : '#escribenos'}`;
+const Titulo = detallada ? 'h2' : 'h3';
+---
+<ul class:list={['es-rows', detallada ? 'es-rows--paquetes' : 'es-rows--destaca']}>
+  {filas.map((f) => (
+    <li>
+      <Titulo>{f.nombre}</Titulo>
+      <div>
+        {f.texto && <p class="es-mute">{f.texto}</p>}
+        {f.ejemplo && <p>Ejemplo: <a class="es-inline" href={f.ejemplo.href}>{f.ejemplo.label}</a></p>}
+        {detallada && f.formatos && <p class="es-mute">{f.formatos}</p>}
+        {detallada && f.propios.length > 0 && (
+          <ul class="paquetes">
+            {f.propios.map((p) => (
+              <li>
+                <h3>{p.name}</h3>
+                <p class="precio">{p.price_label}</p>
+                <p class="es-mute">{p.description}</p>
+                {p.features?.length > 0 && <ul class="incluye">{p.features.map((i) => <li>{i}</li>)}</ul>}
+                <a class="btn btn-accent" href={cotizar(p.cta_interest || 'Aún no sé')} aria-label={`Cotizar este paquete: ${p.name}`}>Cotizar este paquete</a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {detallada && f.propios.length === 0 && f.interes && (
+          <div class="sin-paquetes">
+            <p>Cotización según lo que necesites</p>
+            <a class="btn btn-accent" href={cotizar(f.interes)}>{f.cta}</a>
+          </div>
+        )}
+      </div>
+      {!detallada && <a class="es-link es-go" href={cotizar(f.interes!)}>{f.cta}</a>}
+    </li>
+  ))}
+</ul>
+
+<style>
+  .paquetes { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  /* En escritorio «Otros paquetes», sin texto arriba, empieza a la altura de su título. */
+  @media (min-width: 960px) { .paquetes:first-child { margin-top: 0; } }
+  .paquetes > li { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 20px; background: var(--bg-2); border: 0.5px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+  .paquetes h3 { font-size: 18px; }
+  .precio { font: 700 17px/1.4 var(--font-display); color: var(--accent); }
+  .incluye { margin: 0; padding-left: 18px; list-style: disc; font-size: 15px; color: var(--text-mute); }
+  /* Los botones quedan alineados abajo aunque un paquete incluya más cosas. */
+  .paquetes .btn { margin-top: auto; }
+  .sin-paquetes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 16px; }
+</style>

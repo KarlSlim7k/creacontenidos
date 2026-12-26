@@ -1,43 +1,22 @@
 ---
 import EstudioLayout from '../../layouts/EstudioLayout.astro';
-import EmptyState from '../../components/EmptyState.astro';
+import ListaServicios from '../../components/estudio/ListaServicios.astro';
 import { creaApiSafe, type Service } from '../../lib/api';
 
-// Con la API caída o sin paquetes se muestra lo mismo: cómo escribirnos.
+// Con la API caída o sin paquetes, los cuatro servicios se ven igual.
 const services = await creaApiSafe<Service[]>('/api/public/services', []);
 ---
 <EstudioLayout
-  title="Servicios y paquetes comerciales"
-  description="Catálogo de servicios y paquetes comerciales del Estudio CREA: patrocinio de sección, branded content, publicidad display y producción audiovisual."
-  active="servicios"
+  title="Servicios"
+  description="Campañas y patrocinios digitales, producción audiovisual, patrocinio de programas y publicidad en el sitio de CREA Contenidos, en Perote."
 >
-  <main class="container" style="padding-top:30px;padding-bottom:30px;">
-    <div class="eyebrow" style="margin-bottom:10px;">CATÁLOGO</div>
-    <h1 style="font-size:30px;margin:0 0 8px;">Servicios y paquetes comerciales</h1>
-    <p class="card-dek" style="margin:0 0 26px;max-width:520px;">
+  <div class="container es-page">
+    <h1>Qué hacemos por tu negocio</h1>
+    <p class="es-lead">
       {services.length > 0
-        ? 'Precios de referencia para negocios del corredor Perote · Xalapa · Puebla. Los paquetes se ajustan según alcance y temporada.'
-        : 'Para negocios del corredor Perote · Xalapa · Puebla.'}
+        ? 'Precios de referencia para negocios del corredor Perote, Xalapa y Puebla. Los paquetes se ajustan según alcance y temporada.'
+        : 'Para negocios del corredor Perote, Xalapa y Puebla.'}
     </p>
-
-    <div class="grid grid-3">
-      {services.length === 0 ? (
-        <EmptyState
-          title="Cotización según lo que necesites"
-          body="Escríbenos y cuéntanos qué necesita tu negocio."
-          cta={{ href: '/estudio/contacto', label: 'Hablar con ventas' }}
-        />
-      ) : (
-        services.map((s) => (
-          <div class="service-card">
-            <p style="font-size:18px;font-weight:500;margin:0 0 6px;">{s.name}</p>
-            <p class="price">{s.price_label}</p>
-            <p style="font-size:15px;color:var(--text-mute);line-height:1.5;margin:0 0 14px;">{s.description}</p>
-            <ul>{(s.features || []).map((f) => <li>{f}</li>)}</ul>
-            <a href={`/estudio/contacto?interes=${encodeURIComponent(s.cta_interest || 'Aún no sé')}`} class="btn btn-accent" style="align-self:flex-start;">Cotizar este paquete</a>
-          </div>
-        ))
-      )}
-    </div>
-  </main>
+    <ListaServicios paquetes={services} />
+  </div>
 </EstudioLayout>

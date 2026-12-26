@@ -170,6 +170,12 @@ Para ver los estados en local (PowerShell; el formulario local no llega a produc
 
 Abre `http://localhost:4000/estudio`.
 
+### Respuestas del 25-dic-2026
+
+- **Permisos:** hay permiso de los conductores y permiso por escrito de Picatrend.
+- **Al Ángulo:** su logo se borró del cuadro de la portada y de Tercer Tiempo. Sigue dentro de los videos y sus miniaturas.
+- **Publicidad en el sitio:** banner, cintillo, logo en pantalla y notas patrocinadas. El sitio todavía no tiene dónde mostrar los tres primeros; hay que construirlo al vender el primero.
+
 ### Fase 1. Dejar de prometer de más (se puede publicar sola)
 
 > **Hecha el 25-dic-2026.** La 1.6 también cambió `notas/[slug].astro:97`. `check:api`, `check:leads`, `check:admin` y `check:admin-panel` pasan con un Postgres temporal.
@@ -201,6 +207,8 @@ Abre `http://localhost:4000/estudio`.
 
 ### Fase 3. Rediseño (referencia: la maqueta)
 
+> **Hecha y aprobada el 25-dic-2026.** Accesibilidad 100 en las cinco páginas y LCP de la portada de 2.3 s. Los enlaces de la 1.6 se quedan en `/estudio`: la portada ya explica los servicios y trae el formulario.
+
 | # | Archivo y cambio | Se acepta cuando | Verificación | Tamaño |
 |---|---|---|---|---|
 | 3.1 | **Encabezado y pie:** `EstudioHeader.astro`, `EstudioMobileMenu.astro`, `FooterEstudio.astro`. Menú y botón «Escríbenos» de la sección 3, `aria-current="page"`, media kit y redes en el pie | A 375 px el botón y el menú caben sin encimarse; la página actual se anuncia | 320, 375 y 1280 px con teclado | S |
@@ -214,12 +222,13 @@ Abre `http://localhost:4000/estudio`.
 
 | # | Archivo y cambio | Se acepta cuando | Verificación | Tamaño |
 |---|---|---|---|---|
-| 4.1 | `tokens.css` y `legacy.css`: variable `--field: #73857A` en `body.theme-estudio` y `border-color: var(--field, var(--line))` en campos y opciones; subrayar el enlace de privacidad en `LeadForm.astro` | Borde con 3:1 o más; Editorial no cambia | Lighthouse sin `link-in-text-block`; medir el borde | S |
-| 4.2 | `public/assets/img/`: `logo-tercer-tiempo` en WebP de 280 px de alto y favicon de 192 px, ambos con menos de 40 KB; actualizar referencias | Tercer Tiempo pesa menos de 250 KB | Pestaña Red del navegador en `/estudio/tercer-tiempo` | S |
+| 4.1 | `tokens.css` y `legacy.css`: variable `--field: #73857A` en `body.theme-estudio` y `border-color: var(--field, var(--line))` en campos y opciones | Borde con 3:1 o más; Editorial no cambia | Medir el borde | S |
+| 4.2 | `public/assets/img/`: favicon de 192 px con menos de 40 KB (hoy 655 KB). El logo de Tercer Tiempo ya se cambió en la fase 3 | Tercer Tiempo pesa menos de 250 KB | Pestaña Red del navegador en `/estudio/tercer-tiempo` | S |
 | 4.3 | `EstudioLayout.astro`: `ogImage` opcional y `twitter:card`, como en `EditorialLayout.astro`. Imagen de 1200x630 con el foro para portada y Tercer Tiempo | Cada página comparte su imagen | Ver el HTML; ya publicado, depurador de Facebook y WhatsApp | S |
-| 4.4 | Revisión final a 320, 375, 768, 1280 y 1920 px, teclado y zoom 200 % | Sin scroll horizontal ni errores en consola | `npm --prefix apps/web run build` y `npm --prefix apps/api run check:csp` (requiere Postgres) | S |
+| 4.4 | **Salto al cargar:** Contacto mide CLS 0.107 (antes 0.022) y Servicios 0.072. Causa probable, sin confirmar: el cambio de fuente. Ajustar las fuentes de respaldo con `size-adjust` | CLS menor a 0.05 en las cinco páginas | Lighthouse con el sitio construido | S |
+| 4.5 | Revisión final a 320, 375, 768, 1280 y 1920 px, teclado y zoom 200 % | Sin scroll horizontal ni errores en consola | `npm --prefix apps/web run build` y `npm --prefix apps/api run check:csp` (requiere Postgres) | S |
 
-**Orden sugerido:** la fase 1 ya, porque corrige lo que hoy es falso. Después la 2 y la 3 juntas. La 1.6 se deshace al terminar la 3.3 (incluye `notas/[slug].astro`).
+**Orden sugerido:** la fase 1 ya, porque corrige lo que hoy es falso. Después la 2 y la 3 juntas.
 
 ## No verificado
 
@@ -227,4 +236,3 @@ Abre `http://localhost:4000/estudio`.
 - Que alguien reciba las notificaciones de mensajes nuevos o revise los correos. El dominio sí tiene correo configurado.
 - Vistas previas en WhatsApp y Facebook: se revisaron etiquetas e imagen, no el resultado.
 - Audiencia de Facebook y horario de las 8:00 pm. Las fechas publicadas sí son lunes y viernes, con huecos (del 5 al 17 de diciembre no hay episodios publicados).
-

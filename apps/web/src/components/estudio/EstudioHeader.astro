@@ -1,41 +1,63 @@
 ---
-interface Props {
-  active?: 'servicios' | 'tercer-tiempo' | 'media-kit' | 'contacto';
-}
-const { active } = Astro.props;
-const links: { href: string; key: Props['active']; label: string }[] = [
-  { href: '/estudio/servicios', key: 'servicios', label: 'Servicios' },
-  { href: '/estudio/tercer-tiempo', key: 'tercer-tiempo', label: 'Tercer Tiempo' },
-  { href: '/estudio/media-kit', key: 'media-kit', label: 'Media kit' },
-  { href: '/estudio/contacto', key: 'contacto', label: 'Contacto' },
+import MenuToggleScript from '../MenuToggleScript.astro';
+import { ariaCurrent } from '../editorial/nav';
+
+const { pathname } = Astro.url;
+const inicio = ariaCurrent(pathname, '/estudio');
+const links = [
+  { href: '/estudio/servicios', label: 'Servicios' },
+  { href: '/estudio/tercer-tiempo', label: 'Tercer Tiempo' },
+  { href: '/producciones', label: 'Producciones' },
+  { href: '/', label: 'Portal de noticias' },
 ];
 ---
-<div class="es-header">
-  <a href="/estudio" class="es-brand">
+<header class="es-top">
+<div class="container es-header">
+  <a href="/estudio" class="es-brand" aria-current={inicio}>
     <span class="es-logo-chip"><img src="/assets/img/logo-crea.png" alt="CREA Contenidos" width="55" height="32"></span>
-    <span class="badge">ESTUDIO</span>
+    Estudio
   </a>
-  <nav class="es-nav desktop-only">
-    {links.map((l) => <a href={l.href} class={l.key === active ? 'active' : undefined}>{l.label}</a>)}
-    <a href="/" class="back">Portal editorial</a>
+  <nav class="es-nav desktop-only" aria-label="Estudio">
+    {links.map((l) => <a href={l.href} aria-current={ariaCurrent(pathname, l.href)}>{l.label}</a>)}
   </nav>
-  <button class="menu-toggle mobile-only" data-menu-toggle aria-label="Abrir menú"><span></span><span></span><span></span></button>
+  <div class="es-acts">
+    <a class="btn btn-accent" href={inicio ? '#escribenos' : '/estudio/contacto'} aria-current={ariaCurrent(pathname, '/estudio/contacto')}>Escríbenos</a>
+    <button class="menu-toggle mobile-only" type="button" data-menu-toggle aria-label="Abrir menú"><span></span><span></span><span></span></button>
+  </div>
 </div>
+</header>
+
+<dialog class="mobile-menu" aria-label="Menú">
+  <div class="head"><span class="title">Menú</span><button class="close" type="button" data-menu-close aria-label="Cerrar menú">&times;</button></div>
+  <nav aria-label="Estudio">
+    {links.map((l) => <a href={l.href} aria-current={ariaCurrent(pathname, l.href)}>{l.label}</a>)}
+  </nav>
+</dialog>
+
+<MenuToggleScript />
 
 <style>
-  /* logo-crea.png es negro sobre transparente (con acento rojo) — invisible
-     sobre el fondo oscuro de Estudio. Chip blanco lo hace legible sin tocar
-     el color de marca del logo. */
-  .es-logo-chip {
-    display: flex;
-    align-items: center;
-    background: #fff;
-    border-radius: 6px;
-    padding: 4px 10px;
-  }
-  .es-logo-chip img {
-    height: 32px;
-    width: auto;
-    display: block;
+  .es-top { border-bottom: 1px solid var(--line); }
+  .container.es-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 76px; }
+  .es-brand { display: flex; align-items: center; gap: 12px; min-height: 44px; font: 500 18px/1 var(--font-display); }
+  /* logo-crea.png es negro sobre transparente: el chip blanco lo hace legible sobre el fondo oscuro. */
+  .es-logo-chip { display: flex; align-items: center; background: #fff; border-radius: 6px; padding: 4px 10px; }
+  .es-logo-chip img { height: 32px; width: auto; }
+  .es-nav { gap: 28px; margin-left: auto; align-items: center; font-size: 15px; }
+  .es-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-mute); }
+  .es-nav a:hover { color: var(--text); }
+  .es-nav a[aria-current="page"] { color: var(--text); text-decoration: underline 2px var(--accent); text-underline-offset: 8px; }
+  .es-acts { display: flex; align-items: center; gap: 8px; }
+  .es-header .es-acts .btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+  /* El icono se alinea con el borde del contenido y deja aire a 320 px. */
+  .menu-toggle { margin-right: -12px; }
+
+  @media (max-width: 374px) {
+    .container.es-header { gap: 8px; }
+    .es-brand { gap: 8px; font-size: 16px; }
+    .es-logo-chip { padding: 4px 6px; }
+    .es-logo-chip img { height: 28px; }
+    .es-acts { gap: 4px; }
+    .es-header .es-acts .btn { padding: 0 12px; font-size: 14px; }
   }
 </style>
