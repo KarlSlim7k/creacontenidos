@@ -1,14 +1,20 @@
 ---
 import EmptyState from './EmptyState.astro';
 import VideoCard from './VideoCard.astro';
-import { creaApiSafe, type SocialPost } from '../lib/api';
+import { creaApiOrFail, type SocialPost } from '../lib/api';
 
-const posts = await creaApiSafe<SocialPost[]>('/api/public/social?tercer_tiempo=1&limit=3', []);
+const { data: posts, failed } = await creaApiOrFail<SocialPost[]>('/api/public/social?tercer_tiempo=1&limit=3', []);
 ---
-{posts.length === 0 ? (
+{failed ? (
+  <EmptyState
+    title="No pudimos cargar los programas"
+    body="Vuelve a intentarlo en unos minutos o búscalos en YouTube."
+    cta={{ href: 'https://www.youtube.com/@CreaContenidos2022', label: 'Ir a YouTube' }}
+  />
+) : posts.length === 0 ? (
   <EmptyState
     title="Aún no hay programas cargados"
-    body="Síguenos en Facebook para ver las transmisiones en vivo."
+    body="Síguenos en YouTube y Facebook para ver las transmisiones en vivo."
   />
 ) : (
   <div class="tt-episodes">

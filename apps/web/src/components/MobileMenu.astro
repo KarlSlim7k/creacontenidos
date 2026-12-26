@@ -17,7 +17,7 @@ const { estudioHref = '/estudio', showNewsletter = false } = Astro.props;
   </div>
   <nav aria-label="Principal">
     {NAV_LINKS.map((l) => <a href={l.href} aria-current={ariaCurrent(Astro.url.pathname, l.href)}>{l.label}</a>)}
-    <a href={estudioHref} style="color:var(--brand);">Visitar Estudio &rarr;</a>
+    <a href={estudioHref} style="color:var(--brand);">Anúnciate &rarr;</a>
   </nav>
 
   {showNewsletter && <NewsletterForm idPrefix="nl-menu" />}

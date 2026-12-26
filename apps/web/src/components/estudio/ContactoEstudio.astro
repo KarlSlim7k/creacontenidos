@@ -1,0 +1,19 @@
+---
+// Bloque de contacto de la portada de Estudio y de /estudio/contacto.
+import LeadForm from '../LeadForm.astro';
+
+interface Props {
+  titulo: 'h1' | 'h2';
+}
+const { titulo: Titulo } = Astro.props;
+---
+<div class="container es-contact">
+  <div>
+    <Titulo id="h-form">Escríbenos</Titulo>
+    <p class="es-mute">Cuéntanos de tu negocio. Tu mensaje llega directo al equipo comercial, que te contesta por correo o teléfono.</p>
+    <p class="es-mail">También por correo: <a class="es-inline" href="mailto:estudio@crea-contenidos.com">estudio@crea-contenidos.com</a></p>
+    {/* ponytail: falta el número; cuando llegue, este botón pasa a ser un enlace a wa.me. */}
+    <button type="button" class="btn btn-outline es-wa" disabled>WhatsApp, en mantenimiento</button>
+  </div>
+  <LeadForm variant="estudio" />
+</div>

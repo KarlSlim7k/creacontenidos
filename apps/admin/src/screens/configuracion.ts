@@ -5,6 +5,9 @@ import { esc, loadingCard, errorCard, relativeTime, roleLabels, navItemsAll, bad
 import { isPwaInstalled, isIosDevice, pushSupported } from '../pwa';
 import { icon } from '../icons';
 
+// Misma lista que el formulario público: apps/web/src/components/LeadForm.astro.
+const SERVICE_INTERESTS = ['Campaña digital', 'Video', 'Patrocinar un programa', 'Publicidad en el sitio', 'Aún no sé'];
+
 function renderPwaInstallCard(): string {
   let body: string;
   if (isPwaInstalled()) {
@@ -169,13 +172,14 @@ export function renderConfigServicios(): string {
   const editingId = state.form?.kind === 'service' ? state.form.editingId : null;
   const editing = editingId != null ? services.find((s: Service) => s.id === editingId) : null;
   const errorHtml = state.formError ? `<p class="padmin-lede" style="color:var(--danger);">${esc(state.formError)}</p>` : '';
+  const interest = editing && SERVICE_INTERESTS.includes(editing.cta_interest) ? editing.cta_interest : 'Aún no sé';
   const formHtml = state.form?.kind === 'service' ? (
     `<div class="padmin-card" style="padding:16px;margin-bottom:16px;max-width:640px;">
       ${errorHtml}
       <form data-action="submit-service" class="padmin-grid2" style="gap:10px;">
         <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="sv-name">Nombre del paquete</label><input id="sv-name" type="text" required value="${esc(editing ? editing.name : '')}"></div>
         <div class="padmin-field" style="margin:0;"><label for="sv-price">Precio (texto libre)</label><input id="sv-price" type="text" placeholder="$2,500–$5,000 MXN/mes" required value="${esc(editing ? editing.price_label : '')}"></div>
-        <div class="padmin-field" style="margin:0;"><label for="sv-interest">Interés para el form de contacto</label><input id="sv-interest" type="text" placeholder="Otro" value="${esc(editing ? editing.cta_interest : '')}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="sv-interest">Interés para el form de contacto</label><select id="sv-interest">${SERVICE_INTERESTS.map((i) => `<option${i === interest ? ' selected' : ''}>${i}</option>`).join('')}</select></div>
         <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="sv-desc">Descripción</label><textarea id="sv-desc" required style="min-height:70px;">${esc(editing ? editing.description : '')}</textarea></div>
         <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="sv-features">Qué incluye (una por línea)</label><textarea id="sv-features" style="min-height:70px;">${esc(editing ? (editing.features || []).join('\n') : '')}</textarea></div>
         <div class="padmin-field" style="margin:0;"><label for="sv-order">Orden</label><input id="sv-order" type="number" value="${editing ? editing.sort_order : services.length}"></div>

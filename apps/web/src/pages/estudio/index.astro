@@ -1,111 +1,122 @@
 ---
 import EstudioLayout from '../../layouts/EstudioLayout.astro';
-import { getSponsors } from '../../lib/api';
+import ContactoEstudio from '../../components/estudio/ContactoEstudio.astro';
+import ListaServicios from '../../components/estudio/ListaServicios.astro';
+import VideoCard from '../../components/VideoCard.astro';
+import { creaApiSafe, getSponsors, type SocialPost } from '../../lib/api';
 import { notaHref } from '../../lib/format';
 
+const [sponsorArticles, ...latest] = await Promise.all([
+  getSponsors(),
+  // Lo último de cada programa; el primero se ve más grande.
+  ...['especiales', 'wensis', 'tercer_tiempo'].map((p) => creaApiSafe<SocialPost[]>(`/api/public/social?program=${p}&limit=1`, [])),
+]);
+const works = latest.flat();
 // Sin nombre de marca no hay marca que presumir.
-const sponsors = (await getSponsors()).filter((a) => a.sponsor_name);
+const sponsors = sponsorArticles.filter((a) => a.sponsor_name).slice(0, 4);
 ---
-<EstudioLayout title="Estudio CREA · Producción, campañas y medios propios" description="Patrocinios, branded content y producción audiovisual para negocios del corredor Perote–Xalapa–Puebla, con el respaldo editorial de CREA.">
-  <main class="container" style="padding-top:30px;padding-bottom:28px;">
-    <div class="eyebrow" style="margin-bottom:12px;">PRODUCCIÓN, CAMPAÑAS Y MEDIOS PROPIOS</div>
-    <h1 style="font-size:32px;line-height:1.15;margin:0 0 16px;max-width:540px;">Tu marca, contada con el alcance editorial de CREA</h1>
-    <p style="font-size:15px;color:var(--text-mute);line-height:1.6;margin:0 0 22px;max-width:480px;">Patrocinios, branded content y producción audiovisual para negocios del corredor Perote &middot; Xalapa &middot; Puebla, respaldados por una audiencia que ya confía en nuestra cobertura.</p>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;">
-      <a href="/estudio/contacto" class="btn btn-accent">Hablar con ventas</a>
-      <a href="/estudio/media-kit" class="btn btn-outline">Solicitar media kit</a>
-    </div>
-  </main>
-
-  <div class="container">
-    {sponsors.length > 0 && (
-      <div style="margin-bottom:28px;">
-        <div class="eyebrow" style="color:var(--text-mute);margin-bottom:16px;">MARCAS QUE YA CONFÍAN EN CREA</div>
-        <div class="grid grid-4" style="margin-bottom:16px;">
-          {sponsors.slice(0, 4).map((a) => (
-            <div class="panel" style="display:flex;align-items:center;justify-content:center;padding:14px 10px;">
-              <span style="font-size:13px;color:var(--text-mute);text-align:center;">{a.sponsor_name}</span>
-            </div>
-          ))}
-        </div>
-        <div class="grid grid-2">
-          {sponsors.slice(0, 2).map((a) => (
-            <a class="panel" href={notaHref(a.slug)}>
-              <div class="eyebrow" style="margin-bottom:8px;">CONTENIDO PATROCINADO</div>
-              <p class="card-title" style="font-size:18px;margin-bottom:10px;">{a.title}</p>
-              <p style="font-size:13px;color:var(--text-mute);">{a.sponsor_name} &middot; {a.section}</p>
-            </a>
-          ))}
-        </div>
-      </div>
-    )}
-
-    <div class="eyebrow" style="color:var(--text-mute);margin-bottom:14px;">LO QUE OFRECEMOS</div>
-    <div class="grid grid-2" style="margin-bottom:26px;">
-      <a href="/estudio/servicios" class="panel">
-        <div style="width:10px;height:10px;border-radius:2px;background:var(--accent);margin-bottom:14px;"></div>
-        <p style="font-size:18px;font-weight:500;color:var(--text);margin:0 0 6px;">Campañas y patrocinios</p>
-        <p style="font-size:15px;color:var(--text-mute);line-height:1.5;margin:0;">Presencia de marca integrada al flujo editorial, por sección o por temporada.</p>
-      </a>
-      <a href="/estudio/servicios" class="panel">
-        <div style="width:10px;height:10px;border-radius:2px;background:var(--accent);margin-bottom:14px;"></div>
-        <p style="font-size:18px;font-weight:500;color:var(--text);margin:0 0 6px;">Publicidad en sitio</p>
-        <p style="font-size:15px;color:var(--text-mute);line-height:1.5;margin:0;">Espacios medidos en crea-contenidos.com con reportes de desempeño.</p>
-      </a>
-      <a href="/estudio/servicios" class="panel">
-        <div style="width:10px;height:10px;border-radius:2px;background:var(--accent);margin-bottom:14px;"></div>
-        <p style="font-size:18px;font-weight:500;color:var(--text);margin:0 0 6px;">Producción audiovisual</p>
-        <p style="font-size:15px;color:var(--text-mute);line-height:1.5;margin:0;">Video, podcast y branded content producido por el equipo CREA.</p>
-      </a>
-      <a href="/estudio/tercer-tiempo" class="panel">
-        <div style="width:10px;height:10px;border-radius:2px;background:var(--brand);margin-bottom:14px;"></div>
-        <p style="font-size:18px;font-weight:500;color:var(--text);margin:0 0 6px;">Programas propios</p>
-        <p style="font-size:15px;color:var(--text-mute);line-height:1.5;margin:0;">Pauta dentro de Tercer Tiempo y futuros formatos originales de CREA.</p>
-      </a>
-    </div>
-
-    <div class="panel" style="margin-bottom:24px;padding:28px 32px;">
-      <div class="grid grid-2" style="align-items:center;">
-        <div>
-          <h2 style="font-size:24px;margin:0 0 10px;">Hagamos crecer tu negocio en Perote y la región</h2>
-          <p style="font-size:15px;color:var(--text-mute);line-height:1.6;margin:0 0 18px;max-width:420px;">No solo vendemos espacio publicitario: te acompañamos con estrategia de publicidad y marketing hecha a la medida de tu negocio local.</p>
-          <a href="/estudio/contacto" class="btn btn-accent">Quiero hacer crecer mi negocio</a>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:14px;">
-          <div style="display:flex;gap:12px;align-items:center;">
-            <div class="avatar" style="width:30px;height:30px;background:var(--bg);border:0.5px solid var(--line);"><span style="font-size:13px;color:var(--brand);">01</span></div>
-            <span style="font-size:15px;font-weight:500;">Diagnóstico de tu negocio</span>
-          </div>
-          <div style="display:flex;gap:12px;align-items:center;">
-            <div class="avatar" style="width:30px;height:30px;background:var(--bg);border:0.5px solid var(--line);"><span style="font-size:13px;color:var(--brand);">02</span></div>
-            <span style="font-size:15px;font-weight:500;">Plan de contenido y pauta</span>
-          </div>
-          <div style="display:flex;gap:12px;align-items:center;">
-            <div class="avatar" style="width:30px;height:30px;background:var(--bg);border:0.5px solid var(--line);"><span style="font-size:13px;color:var(--brand);">03</span></div>
-            <span style="font-size:15px;font-weight:500;">Resultados medibles cada mes</span>
-          </div>
-        </div>
+<EstudioLayout
+  title="Estudio CREA · Producción, campañas y medios propios"
+  description="Casa productora en Perote: planeamos la campaña de tu negocio, grabamos el video y lo llevamos a nuestros programas y al portal."
+>
+  <div class="container es-page es-hero">
+    <div>
+      <h1>Tu campaña, hecha y transmitida desde Perote</h1>
+      <p class="es-lead">Somos la casa productora de Tercer Tiempo y Los Cuentos de Wensis. Planeamos la campaña de tu negocio, grabamos el video y lo llevamos a nuestros programas y al portal.</p>
+      <div class="es-ctas">
+        <a class="btn btn-accent" href="#escribenos">Escríbenos</a>
+        <a class="es-link" href={works.length > 0 ? '#trabajo' : '/producciones'}>Ver producciones</a>
       </div>
     </div>
-
-    <a href="/estudio/tercer-tiempo" style="margin:0 0 24px;background:var(--brand-bg);border-radius:10px;padding:20px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;border:0.5px solid var(--line);">
-      <div style="width:56px;height:56px;border-radius:8px;background:var(--bg-3);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-        <span style="font-family:var(--font-display);font-weight:700;color:var(--brand);font-size:18px;">TT</span>
+    <figure>
+      <div class="shot">
+        <img src="/assets/img/tercer-tiempo-75.webp" width="1280" height="720" fetchpriority="high" alt="Foro de Tercer Tiempo: tres conductores con micrófono en la mesa del programa y el logo de Picatrend arriba a la derecha de la pantalla.">
+        <span class="spot" aria-hidden="true"></span>
       </div>
-      <div style="flex:1;min-width:200px;">
-        <div class="eyebrow" style="color:var(--brand);margin-bottom:4px;">PROGRAMA PROPIO CREA</div>
-        <p style="font-size:18px;font-weight:500;color:var(--text);margin:0 0 4px;">Tercer Tiempo</p>
-        <p style="font-size:15px;color:var(--text-mute);margin:0;">Deportes y comunidad, en vivo cada semana. Espacios de patrocinio disponibles.</p>
-      </div>
-      <span class="btn btn-outline" style="white-space:nowrap;">Ver paquetes</span>
-    </a>
-
-    <div class="panel" style="margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
-      <div>
-        <p style="font-size:18px;font-weight:500;color:var(--text);margin:0 0 4px;">&iquest;Listos para contar tu historia?</p>
-        <p style="font-size:15px;color:var(--text-mute);margin:0;">Respuesta en menos de 48 horas.</p>
-      </div>
-      <a href="/estudio/contacto" class="btn btn-accent">Escríbenos</a>
-    </div>
+      <figcaption class="cintillo">
+        <b>En pantalla</b>
+        <p>Nuestro cómic Picatrend, en el lugar que puede ocupar tu marca
+          <span>Tercer Tiempo, episodio 75, 6 de noviembre de 2026</span></p>
+      </figcaption>
+    </figure>
   </div>
+
+  <section id="servicios" class="es-section" aria-labelledby="h-serv">
+    <div class="container">
+      <h2 id="h-serv">Qué hacemos por tu negocio</h2>
+      <ListaServicios />
+    </div>
+  </section>
+
+  {works.length > 0 && (
+    <section id="trabajo" class="es-section" aria-labelledby="h-work">
+      <div class="container">
+        <div class="es-head">
+          <h2 id="h-work">Lo que ya producimos</h2>
+          <a class="es-link" href="/producciones">Ver todas las producciones</a>
+        </div>
+        <div class="es-work" data-n={works.length}>
+          {works.map((v, i) => <VideoCard post={v} compact={i > 0} />)}
+        </div>
+      </div>
+    </section>
+  )}
+
+  {sponsors.length > 0 && (
+    <section class="es-section" aria-labelledby="h-marcas">
+      <div class="container">
+        <h2 id="h-marcas">Notas patrocinadas</h2>
+        <ul class="es-rows">
+          {sponsors.map((a) => (
+            <li>
+              <h3>{a.sponsor_name}</h3>
+              <div><a class="es-inline" href={notaHref(a.slug)}>{a.title}</a></div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  )}
+
+  <section class="es-section es-tt" aria-labelledby="h-tt">
+    <div class="container es-tt-in">
+      <img src="/assets/img/logo-tercer-tiempo.webp" width="362" height="280" alt="" loading="lazy">
+      <div>
+        <h2 id="h-tt">Patrocina Tercer Tiempo</h2>
+        <p>Deportes de las ligas locales, en vivo por YouTube y Facebook los lunes y viernes a las 8:00 pm, hora del centro de México.</p>
+      </div>
+      <a class="es-link" href="/estudio/tercer-tiempo">Ver formatos de patrocinio</a>
+    </div>
+  </section>
+
+  <section id="escribenos" class="es-section" aria-labelledby="h-form">
+    <ContactoEstudio titulo="h2" />
+  </section>
 </EstudioLayout>
+
+<style>
+  .shot { position: relative; }
+  .shot img { width: 100%; height: auto; border-radius: 8px 8px 0 0; }
+  /* Marca el lugar real del patrocinador en el cuadro (977,18 a 1265,100 de 1280x720). */
+  .spot { position: absolute; left: 75.4%; top: 1.1%; width: 24.2%; height: 14.2%; border: 3px solid var(--accent); border-radius: 4px; }
+  /* Cintillo: el mismo recurso que el programa usa en pantalla. */
+  .cintillo { display: flex; background: #0F1712; border: 1px solid var(--line); border-top: 0; border-bottom: 3px solid var(--accent); border-radius: 0 0 8px 8px; overflow: hidden; }
+  .cintillo b { flex: none; display: flex; align-items: center; background: var(--accent); color: var(--accent-text); padding: 12px 16px; font: 700 15px/1.25 var(--font-display); }
+  .cintillo p { padding: 12px 16px; font-size: 15px; line-height: 1.45; }
+  .cintillo span { display: block; color: var(--text-mute); font-size: 14px; }
+</style>
+
+<style is:global>
+  /* Trabajos: uno grande y dos chicos. Con dos o uno se acomodan sin hueco. */
+  .es-work { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px 16px; }
+  .es-work > :first-child, .es-work[data-n="2"] > * { grid-column: 1 / -1; }
+  .es-work > .video-card:first-child .video-card__title { font-size: clamp(20px, 2.2vw, 24px); }
+
+  @media (min-width: 960px) {
+    .es-work { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 28px 32px; }
+    .es-work > :first-child { grid-column: 1; grid-row: 1 / span 2; }
+    .es-work[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .es-work[data-n="2"] > * { grid-column: auto; grid-row: auto; }
+    .es-work[data-n="1"] { grid-template-columns: minmax(0, 760px); }
+  }
+</style>

@@ -2,43 +2,81 @@
 // Dedupe de initIdeaForm() (main.js, comunidad) + estudio-contacto.js (~40
 // líneas casi idénticas) en un solo componente. Ambos postean a
 // POST /api/public/leads; solo cambian los campos visibles y source_page.
-import ChipGroup from './ChipGroup.astro';
 
 interface Props {
-  variant: 'comunidad' | 'estudio-contacto';
-  chipOptions: string[];
-  initialInterest?: string;
+  variant: 'comunidad' | 'estudio';
+  /** Solo Comunidad: la variante de Estudio trae su propia lista. */
+  chipOptions?: string[];
 }
-const { variant, chipOptions, initialInterest } = Astro.props;
+const { variant, chipOptions = [] } = Astro.props;
 const isComunidad = variant === 'comunidad';
+// La misma lista está en el panel: apps/admin/src/screens/configuracion.ts.
+const INTERESTS = ['Campaña digital', 'Video', 'Patrocinar un programa', 'Publicidad en el sitio', 'Aún no sé'];
+const options = isComunidad ? chipOptions : INTERESTS;
+// ?interes= marca la opción sin JavaScript; sin valor o con uno desconocido, «Aún no sé».
+const pedido = Astro.url.searchParams.get('interes') ?? '';
+const initial = isComunidad ? undefined : INTERESTS.includes(pedido) ? pedido : 'Aún no sé';
+// estudio (portada) o estudio/contacto, según la página.
+const sourcePage = isComunidad ? 'comunidad' : Astro.url.pathname.replace(/^\/|\/$/g, '');
+const mail = isComunidad ? 'contacto@crea-contenidos.com' : 'estudio@crea-contenidos.com';
 ---
-<form data-lead-form data-source-page={isComunidad ? 'comunidad' : 'estudio/contacto'} style={!isComunidad ? 'display:flex;flex-direction:column;gap:2px;' : undefined}>
-  <div class="field"><label for="lf-nombre">Nombre</label><input id="lf-nombre" name="nombre" type="text" required maxlength="200"></div>
-  <div class="field"><label for="lf-email">Correo{isComunidad ? '' : ' electrónico'}</label><input id="lf-email" name="email" type="email" required maxlength="320" autocomplete="email"></div>
+<form method="post" data-lead-form data-source-page={sourcePage} data-mail={mail} class:list={{ 'lead-estudio': !isComunidad }}>
+  <noscript><p style="font-size:15px;line-height:1.5;margin:0 0 14px;">Este formulario necesita JavaScript para enviarse. Escríbenos a <a href={`mailto:${mail}`} style="text-decoration:underline;">{mail}</a>.</p></noscript>
+  <div class:list={['field', { 'lead-half': !isComunidad }]}><label for="lf-nombre">Nombre</label><input id="lf-nombre" name="nombre" type="text" required maxlength="200" autocomplete={isComunidad ? undefined : 'name'}></div>
   {!isComunidad && (
-    <div class="field"><label for="lf-negocio">Negocio o marca</label><input id="lf-negocio" name="negocio" type="text" required maxlength="200"></div>
+    <div class="field lead-half"><label for="lf-telefono">Teléfono <small>(opcional)</small></label><input id="lf-telefono" name="telefono" type="tel" maxlength="30" autocomplete="tel"></div>
   )}
+  <div class="field"><label for="lf-email">Correo</label><input id="lf-email" name="email" type="email" required maxlength="320" autocomplete="email"></div>
   <!-- Honeypot: los humanos no lo ven ni lo tabulan; si trae valor, el backend lo descarta. -->
   <div class="field visually-hidden" aria-hidden="true">
     <label for="lf-website">Sitio web (no llenar)</label>
     <input id="lf-website" name="website" type="text" tabindex="-1" autocomplete="off">
   </div>
-  <div class="field">
-    <label>{isComunidad ? 'Sección de interés' : 'Tipo de interés'}</label>
-    <ChipGroup options={chipOptions} dataAttr="data-interest" initialActive={initialInterest} />
-  </div>
-  <div class="field"><label for="lf-message">{isComunidad ? 'Idea o tema' : 'Mensaje'}</label><textarea id="lf-message" name="message" style={!isComunidad ? 'min-height:110px;' : undefined} required maxlength="5000"></textarea></div>
+  <fieldset class="chip-group">
+    <legend>{isComunidad ? 'Sección de interés' : '¿Qué te interesa?'}</legend>
+    <div>
+      {options.map((opt) => (
+        <label class="chip"><input type="radio" name="service_interest" value={opt} checked={opt === initial}>{opt}</label>
+      ))}
+    </div>
+  </fieldset>
+  <div class="field"><label for="lf-message">{isComunidad ? 'Idea o tema' : '¿Qué negocio tienes y qué necesitas?'}</label><textarea id="lf-message" name="message" required maxlength="5000"></textarea></div>
   {isComunidad && (
     <div class="checkbox-row"><input type="checkbox" id="soy-comunidad" required><label for="soy-comunidad">Soy parte de la comunidad de Perote o el corredor</label></div>
   )}
-  <p style="font-size:13px;color:var(--text-mute);margin:0 0 10px;">
-    Al enviar este formulario aceptas nuestro <a href="/privacidad" style="color:var(--brand);">aviso de privacidad</a>.
-  </p>
-  <button type="submit" class={`btn ${isComunidad ? 'btn-brand' : 'btn-accent'}`} style={!isComunidad ? 'align-self:flex-start;margin-top:6px;' : undefined}>
+  {isComunidad ? (
+    <p style="font-size:13px;color:var(--text-mute);margin:0 0 10px;">
+      Al enviar este formulario aceptas nuestro <a href="/privacidad" style="color:var(--brand);">aviso de privacidad</a>.
+    </p>
+  ) : (
+    <p class="lead-privacy">Al enviar aceptas el <a href="/privacidad">aviso de privacidad</a>.</p>
+  )}
+  <button type="submit" disabled class={`btn ${isComunidad ? 'btn-brand' : 'btn-accent'}`}>
     {isComunidad ? 'Enviar idea' : 'Enviar mensaje'}
   </button>
   <p data-form-note role="status" aria-live="polite" tabindex="-1" style="font-size:13px;color:var(--brand);margin-top:12px;outline:none;"></p>
 </form>
+
+<style>
+  .lead-estudio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+  .lead-estudio > * { grid-column: 1 / -1; min-width: 0; }
+  .lead-estudio .field, .lead-estudio .chip-group { margin: 0; }
+  .lead-estudio .field label, .lead-estudio legend { font-size: 15px; font-weight: 500; color: var(--text); }
+  .lead-estudio small { font-size: 14px; font-weight: 400; color: var(--text-mute); }
+  .lead-estudio .field input, .lead-estudio .field textarea { min-width: 0; min-height: 48px; padding: 12px; }
+  .lead-estudio .field textarea { min-height: 120px; }
+  .lead-estudio .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px; font-size: 16px; font-weight: 400; }
+  .lead-estudio .chip:has(input:checked) { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 500; }
+  .lead-privacy { font-size: 14px; color: var(--text-mute); }
+  .lead-privacy a { text-decoration: underline; text-underline-offset: 4px; }
+  .lead-estudio .btn { justify-self: start; }
+  .lead-estudio [data-form-note] { margin-top: -8px !important; }
+
+  @media (min-width: 640px) {
+    .lead-estudio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lead-estudio > .lead-half { grid-column: auto; }
+  }
+</style>
 
 <script>
   const form = document.querySelector<HTMLFormElement>('form[data-lead-form]');
@@ -51,6 +89,26 @@ const isComunidad = variant === 'comunidad';
       note.style.color = kind === 'error' ? 'var(--accent)' : 'var(--brand)';
       note.focus();
     };
+    // Falló el envío (no los datos): el correo queda como salida.
+    const sendFailed = () => {
+      setNote('No pudimos enviar el formulario. Lo que escribiste sigue aquí: inténtalo más tarde o escríbenos a ', 'error');
+      const link = document.createElement('a');
+      link.href = 'mailto:' + form.dataset.mail;
+      link.textContent = form.dataset.mail!;
+      link.style.textDecoration = 'underline';
+      note?.append(link, '.');
+    };
+    // Nombre en la API → nombre del input, en el orden en que se ven.
+    const API_FIELDS = { name: 'nombre', phone: 'telefono', email: 'email', message: 'message' };
+    // Al editar un campo se le quita el error del servidor.
+    form.addEventListener('input', (e) => {
+      const input = e.target as HTMLInputElement;
+      input.setCustomValidity('');
+      input.removeAttribute('aria-invalid');
+    });
+
+    // Sale deshabilitado del servidor: sin este script no hay POST nativo (Astro lo rechaza con 403).
+    if (submitBtn) submitBtn.disabled = false;
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -58,13 +116,11 @@ const isComunidad = variant === 'comunidad';
       setNote('Enviando…', 'ok');
 
       const el = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | null);
-      const activeChip = form.querySelector<HTMLElement>('[data-interest].active');
-      const negocio = el('negocio');
       const payload = {
         name: el('nombre')!.value.trim(),
         email: el('email')!.value.trim(),
-        company: negocio ? negocio.value.trim() : undefined,
-        service_interest: activeChip ? activeChip.dataset.value : '',
+        phone: el('telefono')?.value.trim(),
+        service_interest: (form.elements.namedItem('service_interest') as RadioNodeList).value,
         message: el('message')!.value.trim(),
         source_page: form.dataset.sourcePage,
         website: el('website')!.value,
@@ -76,27 +132,37 @@ const isComunidad = variant === 'comunidad';
         body: JSON.stringify(payload),
       })
         .then((res) => {
-          if (res.status === 201 || res.status === 200) {
-            form.reset();
-            form.querySelectorAll<HTMLElement>('[data-interest].active').forEach((c) => c.classList.remove('active'));
-            setNote(
-              negocio
-                ? '¡Gracias! Recibimos tu mensaje. El equipo comercial te responde en menos de 48 horas.'
-                : '¡Gracias! Recibimos tu idea. El equipo editorial la va a revisar.',
-              'ok'
-            );
-            return;
-          }
           if (res.status === 429) {
             setNote('Has enviado demasiadas solicitudes en poco tiempo. Espera unos minutos e inténtalo de nuevo.', 'error');
             return;
           }
+          // Una respuesta que no es JSON (página de error, proxy) cae al catch.
           return res.json().then((body) => {
-            const fields = body && body.fields ? Object.keys(body.fields).join(', ') : '';
-            setNote('No pudimos enviar el formulario. Revisa los campos' + (fields ? ' (' + fields + ')' : '') + ' e inténtalo de nuevo.', 'error');
+            if (res.ok && body.ok) {
+              form.reset();
+              setNote(
+                form.dataset.sourcePage === 'comunidad'
+                  ? '¡Gracias! Recibimos tu idea. El equipo editorial la va a revisar.'
+                  : '¡Gracias! Recibimos tu mensaje. El equipo comercial lo va a revisar.',
+                'ok'
+              );
+              return;
+            }
+            const bad = res.status !== 400 ? [] : Object.entries(API_FIELDS).flatMap(([field, name]) => {
+              const input = el(name);
+              return input && body.fields?.[field] ? [{ input, why: String(body.fields[field]) }] : [];
+            });
+            if (!bad.length) return sendFailed();
+            setNote('Corrige: ' + bad.map(({ input, why }) => `«${input.labels![0].textContent}» (${why})`).join(', ') + '.', 'error');
+            bad.forEach(({ input, why }) => {
+              input.setAttribute('aria-invalid', 'true');
+              input.setCustomValidity(why);
+            });
+            // Globo nativo junto al campo: el aviso de abajo puede quedar fuera de pantalla.
+            bad[0].input.reportValidity();
           });
         })
-        .catch(() => setNote('No pudimos conectar con el servidor. Inténtalo de nuevo más tarde.', 'error'))
+        .catch(sendFailed)
         .finally(() => { if (submitBtn) submitBtn.disabled = false; });
     });
   }

@@ -1,12 +1,27 @@
 ---
+import { ariaCurrent } from '../editorial/nav';
+
+const links = [
+  { href: 'https://www.youtube.com/@CreaContenidos2022', label: 'YouTube' },
+  { href: 'https://www.facebook.com/profile.php?id=100079776720617', label: 'Facebook' },
+  { href: '/estudio/media-kit', label: 'Media kit' },
+  { href: '/privacidad', label: 'Aviso de privacidad' },
+  { href: '/terminos', label: 'Términos de uso' },
+];
 ---
-<div class="container">
-  <footer class="site-footer">
-    <span>Estudio CREA &middot; crea-contenidos.com/estudio</span>
-    <span class="links">
-      <a href="/privacidad">Aviso de privacidad</a>
-      <a href="/terminos">Términos de uso</a>
-      <a href="/">Volver al portal editorial</a>
-    </span>
-  </footer>
-</div>
+<footer class="es-footer">
+  <div class="container">
+    <p>Estudio CREA, Perote, Veracruz</p>
+    <ul>
+      {links.map((l) => <li><a href={l.href} aria-current={ariaCurrent(Astro.url.pathname, l.href)}>{l.label}</a></li>)}
+    </ul>
+  </div>
+</footer>
+
+<style>
+  .es-footer { border-top: 1px solid var(--line); padding: 24px 0 40px; font-size: 15px; color: var(--text-mute); }
+  .es-footer .container { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; }
+  .es-footer ul { display: flex; flex-wrap: wrap; gap: 0 24px; list-style: none; margin: 0; padding: 0; }
+  .es-footer a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+  .es-footer a[aria-current="page"] { color: var(--text); font-weight: 600; }
+</style>

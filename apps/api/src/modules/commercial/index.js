@@ -88,7 +88,7 @@ router.patch('/clients/:id', requireAuth, requireRole('comercial', 'director'), 
 // --- Leads del formulario de contacto (POST /api/public/leads los escribe) ---
 
 const LEAD_STATUSES = ['nuevo', 'contactado', 'descartado'];
-const LEAD_FIELDS = 'id, name, email, company, service_interest, message, source_page, status, notes, created_at';
+const LEAD_FIELDS = 'id, name, email, phone, company, service_interest, message, source_page, status, notes, created_at';
 
 // GET /api/commercial/leads?status= — bandeja de mensajes del formulario.
 router.get('/leads', requireAuth, requireRole('comercial', 'director'), async (req, res, next) => {
@@ -137,11 +137,11 @@ router.post('/leads/:id/convert', requireAuth, requireRole('comercial', 'directo
     const lead = leads[0];
     if (!lead) return res.status(404).json({ error: 'Lead no encontrado' });
     const { rows } = await pool.query(
-      `INSERT INTO clients (name, business_name, email, pipeline_stage, interest, owner_id, last_contact_at)
-       VALUES ($1, $2, $3, 'identificado', $4, $5, now())
+      `INSERT INTO clients (name, business_name, email, phone, pipeline_stage, interest, owner_id, last_contact_at)
+       VALUES ($1, $2, $3, $4, 'identificado', $5, $6, now())
        RETURNING id, name, business_name, package, phone, email, active, pipeline_stage,
                  interest, estimated_value, last_contact_at, owner_id`,
-      [lead.name, lead.company || null, lead.email || null, lead.service_interest || null, req.user.id]
+      [lead.name, lead.company || null, lead.email || null, lead.phone || null, lead.service_interest || null, req.user.id]
     );
     await pool.query(`UPDATE leads SET status = 'contactado' WHERE id = $1`, [lead.id]);
     res.status(201).json(rows[0]);

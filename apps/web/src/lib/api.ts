@@ -113,16 +113,6 @@ export interface Service {
   cta_interest: string | null;
 }
 
-export interface SiteMetrics {
-  monthly_reach_label: string;
-  municipalities_count: number;
-  tercer_tiempo_listeners_label: string;
-  audience_age_18_24_pct: number;
-  audience_age_25_44_pct: number;
-  audience_age_45_plus_pct: number;
-  updated_at: string;
-}
-
 export interface Author {
   author_name: string;
   article_count: number;

@@ -195,26 +195,6 @@ body.theme-estudio .eyebrow { color: var(--accent); }
   .ed-header-simple { border-bottom: none; padding-bottom: 0; }
 }
 
-/* ---------- header: estudio ---------- */
-.es-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 18px 0;
-  border-bottom: 0.5px solid var(--line);
-  gap: 16px;
-}
-.es-brand { display: flex; align-items: center; gap: 10px; }
-.es-brand .name { font-family: var(--font-display); font-weight: 700; font-size: 18px; color: var(--text); }
-.es-brand .badge {
-  font-size: 13px; color: var(--accent); border-left: 1px solid var(--line);
-  padding-left: 8px; letter-spacing: 0.04em;
-}
-.es-nav { display: flex; gap: 22px; font-size: 13px; color: var(--text-mute); align-items: center; }
-.es-nav a { display: inline-flex; align-items: center; min-height: 44px; }
-.es-nav a.active { color: var(--text); }
-.es-nav a.back { border-left: 0.5px solid var(--line); padding-left: 18px; }
-
 /* ---------- mobile menu (hamburger) ---------- */
 .menu-toggle {
   display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px;
@@ -349,15 +329,23 @@ body.theme-estudio .mobile-menu nav a[aria-current="page"] { color: var(--accent
 /* ---------- chips ---------- */
 .chip {
   display: inline-block; padding: 7px 14px; border-radius: 20px; font-size: 13px;
-  font-weight: 500; border: 0.5px solid var(--line); background: transparent; color: var(--text);
+  font-weight: 500; border: 0.5px solid var(--field, var(--line)); background: transparent; color: var(--text);
 }
-.chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.chip:has(input:checked) { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+/* Opciones de interés del formulario: radios nativos con aspecto de chip. */
+.chip-group { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
+.chip-group legend { font-size: 13px; color: var(--text-mute); padding: 0 0 6px; }
+.chip-group > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip-group .chip { position: relative; cursor: pointer; }
+.chip-group input { position: absolute; opacity: 0; pointer-events: none; }
+.chip:has(input:focus-visible) { outline: 2px solid var(--accent-text, var(--accent)); outline-offset: 2px; }
+body.theme-estudio .chip:has(input:focus-visible) { outline-color: var(--accent); }
 
 /* ---------- forms ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label { font-size: 13px; color: var(--text-mute); }
 .field input, .field textarea {
-  border: 0.5px solid var(--line); border-radius: 6px; background: var(--bg-2);
+  border: 0.5px solid var(--field, var(--line)); border-radius: 6px; background: var(--bg-2);
   color: var(--text); font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px;
 }
 .field textarea { resize: vertical; min-height: 90px; }
@@ -378,18 +366,12 @@ body.theme-estudio .mobile-menu nav a[aria-current="page"] { color: var(--accent
 .site-footer .links a { display: inline-flex; align-items: center; min-height: 24px; }
 .site-footer .links a[aria-current="page"] { color: var(--text); font-weight: 600; }
 
-/* ---------- stat / service cards ---------- */
+/* ---------- stat cards ---------- */
 .stat-card { background: var(--bg-2); border-radius: 8px; padding: 16px; text-align: center; }
 .stat-card .value { font-family: var(--font-display); font-size: 22px; color: var(--text); font-weight: 700; }
 .stat-card .label { font-size: 13px; color: var(--text-mute); margin-top: 4px; }
 
 .panel { background: var(--bg-2); border: 0.5px solid var(--line); border-radius: 10px; padding: 20px; }
-
-.service-card { background: var(--bg-2); border: 0.5px solid var(--line); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; }
-.service-card .price { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--accent); margin: 6px 0 10px; }
-.service-card ul { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-.service-card li { display: flex; gap: 8px; align-items: flex-start; font-size: 15px; color: var(--text-mute); line-height: 1.4; }
-.service-card li::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--brand); margin-top: 5px; flex-shrink: 0; }
 
 .avatar {
   border-radius: 50%; background: var(--bg-3, var(--bg-2)); display: flex;

@@ -42,7 +42,6 @@ function commColumn(stage: string, color: string, clients: Client[], canMove: bo
     </div>
     <div class="padmin-kanban-cards">
       ${items.length ? items.map((c) => {
-        const phoneClean = c.phone ? c.phone.replace(/[^\d+]/g, '') : '';
         const days = daysSince(c.last_contact_at);
         const isStale = days != null && days >= 7;
 
@@ -64,7 +63,7 @@ function commColumn(stage: string, color: string, clients: Client[], canMove: bo
 
           <!-- Contacto rápido -->
           <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-            ${c.phone ? `<a href="tel:${esc(phoneClean)}" class="padmin-btn-sm padmin-btn-outline" style="text-decoration:none;padding:2px 6px;font-size:11px;display:inline-flex;align-items:center;gap:3px;" title="Llamar / WhatsApp">${icon('phone', { size: 10 })} Tel</a>` : ''}
+            ${c.phone ? `<a href="${telHref(c.phone)}" class="padmin-btn-sm padmin-btn-outline" style="text-decoration:none;padding:2px 6px;font-size:11px;display:inline-flex;align-items:center;gap:3px;" title="Llamar / WhatsApp">${icon('phone', { size: 10 })} Tel</a>` : ''}
             ${c.email ? `<a href="mailto:${esc(c.email)}" class="padmin-btn-sm padmin-btn-outline" style="text-decoration:none;padding:2px 6px;font-size:11px;display:inline-flex;align-items:center;gap:3px;" title="Enviar correo">${icon('mail', { size: 10 })} Email</a>` : ''}
             ${canMove ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" style="padding:2px 6px;font-size:11px;display:inline-flex;align-items:center;gap:3px;" data-action="touch-client-contact" data-id="${c.id}" title="Registrar contacto hoy">${icon('check', { size: 10 })} Hoy</button>` : ''}
           </div>
@@ -154,6 +153,10 @@ function leadMessage(message: string | null): string {
   return `<details class="padmin-lead-msg"><summary><span>${esc(message.slice(0, 140))}… </span><b>Mensaje completo</b></summary>${esc(message)}</details>`;
 }
 
+function telHref(phone: string): string {
+  return 'tel:' + esc(phone.replace(/[^\d+]/g, ''));
+}
+
 // El correo lo escribe un visitante: codificado, no puede colar ?bcc= ni ?body= en el mailto.
 function mailtoLink(email: string): string {
   return `<a href="mailto:${encodeURIComponent(email).replace('%40', '@')}">${esc(email)}</a>`;
@@ -181,7 +184,7 @@ export function renderLeads(): string {
       ${filtered.length ? pageItems.map((l: Lead) =>
         `<div class="padmin-table-row padmin-cols-leads">
           <span class="padmin-t-small">${esc(relativeTime(l.created_at))}</span>
-          <div style="min-width:0;"><p class="padmin-row-title">${esc(l.name)}${l.company ? ' · ' + esc(l.company) : ''}</p><p class="padmin-row-meta">${l.email ? mailtoLink(l.email) : ''}</p></div>
+          <div style="min-width:0;"><p class="padmin-row-title">${esc(l.name)}${l.company ? ' · ' + esc(l.company) : ''}</p><p class="padmin-row-meta">${l.email ? mailtoLink(l.email) : ''}${l.phone ? ` · <a href="${telHref(l.phone)}">${esc(l.phone)}</a>` : ''}</p></div>
           <span class="padmin-t-mute">${esc(l.service_interest || '—')}</span>
           <div style="font-size:12px;color:var(--text-2);line-height:1.4;white-space:pre-line;">${leadMessage(l.message)}</div>
           <span>${badge(l.status)}</span>

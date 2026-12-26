@@ -59,7 +59,7 @@ const mostRead = await creaApiSafe<Article[]>('/api/public/articles?sort=views&l
             {mostRead.map((a, i) => <MostReadItem article={a} rank={i + 1} last={i === mostRead.length - 1} />)}
           </>
         )}
-        <a href="/estudio/servicios" class="advertise">Anúnciate en CREA</a>
+        <a href="/estudio" class="advertise">Anúnciate en CREA</a>
       </aside>
     </div>
   </main>
