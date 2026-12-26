@@ -4,6 +4,7 @@ const sharp = require('sharp');
 const pool = require('../../db/pool');
 const { requireAuth, requireRole } = require('../../middleware/auth');
 const { rateLimitKey, isInternalRequest } = require('../../lib/client-ip');
+const { processUploadedImage, fetchExternalImage, generateThumbnail } = require('../../lib/social-thumbnail');
 
 const router = express.Router();
 
@@ -239,15 +240,37 @@ function detectNetwork(url) {
   return null;
 }
 
-const POST_FIELDS = 'id, network, external_url, title, author_name, thumbnail_url, is_published, position, orientation, is_tercer_tiempo, created_at, updated_at, fetched_at';
+const POST_FIELDS = 'id, network, external_url, title, author_name, thumbnail_url, is_published, position, orientation, is_tercer_tiempo, episode_number, created_at, updated_at, fetched_at';
 const ORIENTATIONS = ['vertical', 'horizontal'];
+const LOCAL_IMAGE_RE = /^\/api\/public\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+function localImageId(url) {
+  const m = typeof url === 'string' ? url.match(LOCAL_IMAGE_RE) : null;
+  return m ? m[1] : null;
+}
+
+async function storeThumbnailImage(webpBuffer, prompt) {
+  const { rows } = await pool.query(
+    'INSERT INTO generated_images (proposal_id, prompt, mime_type, data) VALUES (NULL, $1, $2, $3) RETURNING id',
+    [prompt, 'image/webp', webpBuffer]
+  );
+  return `/api/public/images/${rows[0].id}`;
+}
+
+async function cleanupOrphanLocalThumb(url) {
+  const imgId = localImageId(url);
+  if (!imgId) return;
+  await pool.query(
+    'DELETE FROM generated_images WHERE id = $1 AND proposal_id IS NULL AND NOT EXISTS (SELECT 1 FROM social_posts WHERE thumbnail_url = $2)',
+    [imgId, url]
+  ).catch(() => {});
+}
 
 // Inserta un post ya validado en social_posts: detecta red, resuelve oEmbed (best-effort)
 // e inserta. Compartido por POST /admin/social (URL manual del editor) y por
-// social-youtube-cron.js (canal propio). El title que escribe el editor gana sobre el del
-// proveedor. Devuelve { error } o { duplicate: true } en vez de tirar, para que ambos
-// llamadores decidan qué hacer sin try/catch de códigos Postgres duplicado.
-async function insertSocialPost(inputUrl, { position = 0, published = true, createdBy = null, title = null, orientation = null, tercerTiempo = false, requireTitle = false } = {}) {
+// social-youtube-cron.js (canal propio). El title y thumbnail_url que elige el editor
+// ganan sobre los del proveedor. Devuelve { error } o { duplicate: true } en vez de tirar.
+async function insertSocialPost(inputUrl, { position = 0, published = true, createdBy = null, title = null, orientation = null, tercerTiempo = false, episodeNumber = null, thumbnailUrl = null, requireTitle = false } = {}) {
   const network = detectNetwork(inputUrl);
   if (!network) return { error: 'unrecognized_network' };
   // El mismo archivo de Drive llega con muchas formas de URL; una sola evita duplicados.
@@ -274,14 +297,15 @@ async function insertSocialPost(inputUrl, { position = 0, published = true, crea
   const safeTitle = (title || oembed.title || '').slice(0, 300) || null;
   if (requireTitle && !safeTitle) return { error: 'title_required' };
   const safeAuthor = (oembed.author_name || '').slice(0, 200) || null;
+  const finalThumb = thumbnailUrl || oembed.thumbnail_url || null;
 
   const { rows } = await pool.query(
     `INSERT INTO social_posts (network, external_url, title, author_name, thumbnail_url,
-                                is_published, position, created_by, orientation, is_tercer_tiempo, fetched_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $3::text IS NULL AND $4::text IS NULL THEN NULL ELSE now() END)
+                                is_published, position, created_by, orientation, is_tercer_tiempo, episode_number, fetched_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $3::text IS NULL AND $4::text IS NULL THEN NULL ELSE now() END)
      ON CONFLICT (external_url) DO NOTHING
      RETURNING ${POST_FIELDS}`,
-    [network, externalUrl, safeTitle, safeAuthor, oembed.thumbnail_url || null, published, position, createdBy, orientation, tercerTiempo]
+    [network, externalUrl, safeTitle, safeAuthor, finalThumb, published, position, createdBy, orientation, tercerTiempo, episodeNumber]
   );
   return rows.length ? { row: rows[0], oembedFailed } : { duplicate: true };
 }
@@ -350,10 +374,15 @@ function cachedThumb(url) {
 const isStale = (post) => !post.fetched_at || Date.now() - new Date(post.fetched_at).getTime() > OEMBED_TTL_MS;
 
 // El título solo se rellena si falta: puede ser del editor.
+// La miniatura propia (/api/public/images/...) nunca se sobreescribe en refrescos de oEmbed.
 function saveMeta(id, fresh) {
   return pool.query(
     `UPDATE social_posts SET title = COALESCE(title, $1), author_name = COALESCE($2, author_name),
-      thumbnail_url = COALESCE($3, thumbnail_url), fetched_at = now(), updated_at = now() WHERE id = $4`,
+      thumbnail_url = CASE
+        WHEN thumbnail_url LIKE '/api/public/images/%' THEN thumbnail_url
+        ELSE COALESCE($3, thumbnail_url)
+      END,
+      fetched_at = now(), updated_at = now() WHERE id = $4`,
     [fresh.title, fresh.author_name, fresh.thumbnail_url, id]
   );
 }
@@ -394,7 +423,11 @@ router.get('/public/social', socialPublicLimiter, async (req, res, next) => {
     for (const row of rows) {
       if (row.network === 'youtube' && !row.title && isStale(row)) refreshMeta(row.id, row);
     }
-    res.json(rows.map((row) => ({ ...row, author_name: publicAuthor(row.author_name) })));
+    res.json(rows.map((row) => ({
+      ...row,
+      external_url: row.network === 'drive' ? '' : row.external_url,
+      author_name: publicAuthor(row.author_name),
+    })));
   } catch (err) { next(err); }
 });
 
@@ -448,7 +481,10 @@ function embedHandler({ drafts }) { return async (req, res, next) => {
       embed_html: null,
       title: post.title,
       author_name: post.author_name,
-      fallback: { thumbnail_url: post.thumbnail_url, external_url: post.external_url },
+      fallback: {
+        thumbnail_url: post.thumbnail_url,
+        external_url: post.network === 'drive' ? null : post.external_url,
+      },
     });
   } catch (err) { next(err); }
 }; }
@@ -459,7 +495,18 @@ router.get('/public/social/:id/thumb', thumbLimiter, async (req, res, next) => {
     let image = null;
     if (/^\d{1,9}$/.test(req.params.id)) {
       const { rows } = await pool.query('SELECT thumbnail_url FROM social_posts WHERE id = $1 AND is_published = true', [req.params.id]);
-      if (rows[0] && rows[0].thumbnail_url) image = await cachedThumb(rows[0].thumbnail_url);
+      const thumbUrl = rows[0] && rows[0].thumbnail_url;
+      if (thumbUrl) {
+        const localId = localImageId(thumbUrl);
+        if (localId) {
+          const { rows: imgRows } = await pool.query('SELECT data FROM generated_images WHERE id = $1', [localId]);
+          if (imgRows[0]) {
+            image = await sharp(imgRows[0].data).resize({ width: 640, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+          }
+        } else {
+          image = await cachedThumb(thumbUrl);
+        }
+      }
     }
     if (!image) return res.status(404).json({ error: 'Miniatura no disponible' });
     res.set('Cache-Control', 'public, max-age=86400');
@@ -474,7 +521,7 @@ router.get('/admin/social', requireAuth, requireRole('director', 'produccion'), 
   try {
     const { rows } = await pool.query(
       `SELECT sp.id, sp.network, sp.external_url, sp.title, sp.author_name, sp.thumbnail_url,
-              sp.is_published, sp.position, sp.orientation, sp.is_tercer_tiempo,
+              sp.is_published, sp.position, sp.orientation, sp.is_tercer_tiempo, sp.episode_number,
               sp.created_at, sp.updated_at, sp.fetched_at,
               u.name AS created_by_name
        FROM social_posts sp LEFT JOIN users u ON u.id = sp.created_by
@@ -484,11 +531,126 @@ router.get('/admin/social', requireAuth, requireRole('director', 'produccion'), 
   } catch (err) { next(err); }
 });
 
+// --- admin: miniaturas personalizadas (subir, importar URL con anti-SSRF, generar plantilla) ---
+
+// POST /api/admin/social/thumbnail/upload — sube imagen cruda (JPG/PNG/WebP/GIF/AVIF hasta 5 MB).
+// El parser raw corre DESPUÉS de auth y solo para Content-Type de imagen (express.json lo ignora).
+router.post(
+  '/admin/social/thumbnail/upload',
+  requireAuth,
+  requireRole('director', 'produccion'),
+  express.raw({ type: ['image/*', 'application/octet-stream'], limit: '5mb' }),
+  async (req, res, next) => {
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        return res.status(400).json({ error: 'Selecciona una imagen válida (JPG, PNG o WebP, máximo 5 MB).' });
+      }
+      const webp = await processUploadedImage(req.body);
+      const thumbnail_url = await storeThumbnailImage(webp, 'social_thumb_upload');
+      res.status(201).json({ thumbnail_url });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      next(err);
+    }
+  }
+);
+
+// POST /api/admin/social/thumbnail/from-url — descarga una imagen externa validando
+// DNS/IP pública en cada salto (anti-SSRF) y la guarda en generated_images como WebP.
+router.post('/admin/social/thumbnail/from-url', requireAuth, requireRole('director', 'produccion'), async (req, res, next) => {
+  try {
+    const rawUrl = typeof (req.body && req.body.url) === 'string' ? req.body.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 1000) {
+      return res.status(400).json({ error: 'Escribe una URL de imagen válida (https://…).' });
+    }
+    const webp = await fetchExternalImage(rawUrl);
+    const thumbnail_url = await storeThumbnailImage(webp, 'social_thumb_url');
+    res.status(201).json({ thumbnail_url });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
+// POST /api/admin/social/thumbnail/generate — compone miniatura con identidad CREA /
+// Tercer Tiempo (y # de episodio) sobre la captura del video o imagen actual.
+router.post('/admin/social/thumbnail/generate', requireAuth, requireRole('director', 'produccion'), async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 300) : '';
+    const isTercerTiempo = body.is_tercer_tiempo === true;
+    const rawEp = body.episode_number;
+    let episodeNumber = null;
+    if (rawEp != null && rawEp !== '') {
+      const parsedEp = Number(rawEp);
+      if (!Number.isInteger(parsedEp) || parsedEp < 1 || parsedEp > 9999) {
+        return res.status(400).json({ error: 'El número de episodio debe estar entre 1 y 9999.' });
+      }
+      episodeNumber = parsedEp;
+    }
+
+    const rawVideoUrl = typeof body.video_url === 'string' ? extractVideoUrl(body.video_url) : '';
+    let orientation = ORIENTATIONS.includes(body.orientation) ? body.orientation : null;
+    if (!orientation && rawVideoUrl) {
+      const net = detectNetwork(rawVideoUrl);
+      orientation = (net === 'tiktok' || /\/(reel|reels|shorts)\//.test(rawVideoUrl)) ? 'vertical' : 'horizontal';
+    }
+
+    // Obtener fondo base (best-effort): 1) imagen actual si existe, 2) miniatura del enlace del video.
+    let baseImageBuffer = null;
+    const baseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : '';
+    if (baseUrl) {
+      const localId = localImageId(baseUrl);
+      if (localId) {
+        const { rows } = await pool.query('SELECT data FROM generated_images WHERE id = $1', [localId]);
+        if (rows[0]) baseImageBuffer = rows[0].data;
+      } else if (isThumbUrl(baseUrl)) {
+        baseImageBuffer = await downloadThumb(baseUrl).catch(() => null);
+      }
+    }
+    if (!baseImageBuffer && rawVideoUrl) {
+      const net = detectNetwork(rawVideoUrl);
+      if (net) {
+        const normUrl = net === 'drive' ? driveUrl(parseDriveUrl(rawVideoUrl), 'view') : rawVideoUrl;
+        const meta = await fetchOembed(net, normUrl).catch(() => null);
+        let providerThumb = meta && meta.thumbnail_url;
+        if (!providerThumb && net === 'youtube') {
+          const ytId = extractYouTubeId(normUrl);
+          if (ytId) providerThumb = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+        }
+        if (providerThumb && isThumbUrl(providerThumb)) {
+          baseImageBuffer = await downloadThumb(providerThumb).catch(() => null);
+        }
+      }
+    }
+
+    const webp = await generateThumbnail({
+      title,
+      isTercerTiempo,
+      episodeNumber,
+      orientation: orientation || 'horizontal',
+      baseImageBuffer,
+    });
+    const thumbnail_url = await storeThumbnailImage(webp, 'social_thumb_generated');
+    res.status(201).json({ thumbnail_url, used_base: Boolean(baseImageBuffer) });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
+
 // POST /api/admin/social — agregar URL. Valida formato, detecta red, resuelve oEmbed.
 // Si oEmbed falla (red caída), el post se guarda igual: el iframe no depende de oEmbed.
 // Excepción: un archivo de Drive sin compartir se rechaza, nadie podría verlo.
 const POST_BODY_MAX = 600;
 const TITLE_REQUIRED = 'Este enlace no trae título. Escríbelo para poder publicar el video.';
+
+function parseEpisodeNumber(raw) {
+  if (raw == null || raw === '') return { ok: true, value: null };
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isInteger(n) || n < 1 || n > 9999) return { ok: false };
+  return { ok: true, value: n };
+}
 
 // Campos que el editor llena a mano; compartido por POST y PATCH.
 function validateManualFields(body) {
@@ -496,6 +658,15 @@ function validateManualFields(body) {
   if (body.title != null && (typeof body.title !== 'string' || body.title.trim().length > 300)) fields.title = 'El título admite hasta 300 caracteres';
   if (body.orientation != null && !ORIENTATIONS.includes(body.orientation)) fields.orientation = 'Formato inválido (vertical u horizontal)';
   if (body.is_tercer_tiempo != null && typeof body.is_tercer_tiempo !== 'boolean') fields.is_tercer_tiempo = 'Valor inválido';
+  if (body.episode_number !== undefined && !parseEpisodeNumber(body.episode_number).ok) {
+    fields.episode_number = 'El número de episodio debe ser un entero entre 1 y 9999';
+  }
+  if (body.thumbnail_url != null && body.thumbnail_url !== '') {
+    const t = typeof body.thumbnail_url === 'string' ? body.thumbnail_url.trim() : '';
+    if (!t || t.length > 1000 || (!localImageId(t) && !isThumbUrl(t))) {
+      fields.thumbnail_url = 'Miniatura inválida. Súbela, impórtala desde URL o genérala desde el panel.';
+    }
+  }
   return Object.keys(fields).length ? fields : null;
 }
 
@@ -511,6 +682,8 @@ router.post('/admin/social', requireAuth, requireRole('director', 'produccion'),
     if (invalid) return res.status(400).json({ error: 'Datos inválidos', fields: invalid });
     const published = is_published !== false;
     const pos = Number.isFinite(position) ? Math.max(0, parseInt(position, 10)) : 0;
+    const ep = parseEpisodeNumber(req.body.episode_number).value;
+    const customThumb = typeof req.body.thumbnail_url === 'string' ? req.body.thumbnail_url.trim() || null : null;
 
     const result = await insertSocialPost(external_url, {
       position: pos,
@@ -519,6 +692,8 @@ router.post('/admin/social', requireAuth, requireRole('director', 'produccion'),
       title: (req.body.title || '').trim() || null,
       orientation: req.body.orientation || null,
       tercerTiempo: req.body.is_tercer_tiempo === true,
+      episodeNumber: ep,
+      thumbnailUrl: customThumb,
       requireTitle: published,
     });
     if (result.error === 'title_required') return res.status(400).json({ error: TITLE_REQUIRED, fields: { title: TITLE_REQUIRED } });
@@ -541,7 +716,7 @@ router.post('/admin/social', requireAuth, requireRole('director', 'produccion'),
   }
 });
 
-// PATCH /api/admin/social/:id — publicar, mover, editar título/formato, re-resolver embed.
+// PATCH /api/admin/social/:id — publicar, mover, editar título/formato/miniatura/episodio, re-resolver embed.
 router.patch('/admin/social/:id', requireAuth, requireRole('director', 'produccion'), async (req, res, next) => {
   try {
     const { rows: current } = await pool.query('SELECT * FROM social_posts WHERE id = $1', [req.params.id]);
@@ -568,6 +743,28 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
     if (typeof req.body.is_tercer_tiempo === 'boolean') {
       params.push(req.body.is_tercer_tiempo); sets.push(`is_tercer_tiempo = $${params.length}`);
     }
+    if (req.body.episode_number !== undefined) {
+      params.push(parseEpisodeNumber(req.body.episode_number).value); sets.push(`episode_number = $${params.length}`);
+    }
+    let thumbUpdated = false;
+    let oldThumbToClean = null;
+    if (req.body.thumbnail_url !== undefined) {
+      let nextThumb = typeof req.body.thumbnail_url === 'string' ? req.body.thumbnail_url.trim() || null : null;
+      // Si el editor quitó la miniatura personalizada, intentamos recuperar la del enlace.
+      if (!nextThumb) {
+        const fresh = await fetchOembed(current[0].network, current[0].external_url).catch(() => ({}));
+        nextThumb = fresh.thumbnail_url || null;
+        if (!nextThumb && current[0].network === 'youtube') {
+          const ytId = extractYouTubeId(current[0].external_url);
+          if (ytId) nextThumb = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+        }
+      }
+      if (nextThumb !== current[0].thumbnail_url) {
+        if (localImageId(current[0].thumbnail_url)) oldThumbToClean = current[0].thumbnail_url;
+        params.push(nextThumb); sets.push(`thumbnail_url = $${params.length}`);
+        thumbUpdated = true;
+      }
+    }
     if (typeof req.body.is_published === 'boolean') {
       params.push(req.body.is_published); sets.push(`is_published = $${params.length}`);
     }
@@ -582,7 +779,10 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
         // Solo si falta: para recuperar el título original, el editor lo deja vacío.
         if (fresh.title && !title && typeof req.body.title !== 'string') { params.push(fresh.title.slice(0, 300)); sets.push(`title = $${params.length}`); }
         if (fresh.author_name) { params.push(fresh.author_name.slice(0, 200)); sets.push(`author_name = $${params.length}`); }
-        if (fresh.thumbnail_url) { params.push(fresh.thumbnail_url); sets.push(`thumbnail_url = $${params.length}`); }
+        // No pisar una miniatura subida/generada desde el panel.
+        if (fresh.thumbnail_url && !thumbUpdated && !localImageId(current[0].thumbnail_url)) {
+          params.push(fresh.thumbnail_url); sets.push(`thumbnail_url = $${params.length}`);
+        }
         sets.push('fetched_at = now()');
       } catch (err) {
         return res.status(502).json({ error: 'oEmbed no respondió: ' + err.message });
@@ -595,6 +795,7 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
       `UPDATE social_posts SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING ${POST_FIELDS}`,
       params
     );
+    if (oldThumbToClean) await cleanupOrphanLocalThumb(oldThumbToClean);
     res.json(rows[0]);
   } catch (err) { next(err); }
 });
@@ -602,8 +803,9 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
 // DELETE — solo director.
 router.delete('/admin/social/:id', requireAuth, requireRole('director'), async (req, res, next) => {
   try {
-    const { rows } = await pool.query('DELETE FROM social_posts WHERE id = $1 RETURNING id', [req.params.id]);
+    const { rows } = await pool.query('DELETE FROM social_posts WHERE id = $1 RETURNING id, thumbnail_url', [req.params.id]);
     if (!rows[0]) return res.status(404).json({ error: 'Post no encontrado' });
+    if (rows[0].thumbnail_url) await cleanupOrphanLocalThumb(rows[0].thumbnail_url);
     res.status(204).end();
   } catch (err) { next(err); }
 });

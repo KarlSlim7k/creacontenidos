@@ -1,6 +1,6 @@
 // CREA Panel Admin — acciones (submit/handle) y delegación de eventos por data-action.
 import {
-  state, setState, setData, adminApi, adminApiBlob, loadScreenData, mergeKey, setProposalsKey, isSoundMuted,
+  state, setState, setData, adminApi, adminApiRaw, adminApiBlob, loadScreenData, mergeKey, setProposalsKey, isSoundMuted,
   loadRadarTopics, loadRadarSummary, loadRadarStats, loadRadarAnalysis, loadNewsletterCandidates, refreshCurrentScreen,
   type Screen, type ApiError, type EditorDraft, type Proposal, type Idea, type Client, type Lead, type Service,
   type AdminUser, type SocialPost, type SocialDraft, type FbAccount, type CompetitorPost, type Topic, type DistLogEntry, type RadarSource,
@@ -37,11 +37,11 @@ function firstFieldError(err: ApiError): string {
 // formulario anterior y cerrar siempre lo limpia todo — antes cada uno de los cinco
 // repetía su propio trío de campos y alguno se olvidaba (socialBusy quedaba colgado).
 function openForm(kind: 'user' | 'service' | 'fbAccount' | 'client' | 'social', editingId: number | null = null) {
-  setState({ form: { kind, editingId }, formError: null, socialBusy: false });
+  setState({ form: { kind, editingId }, formError: null, socialBusy: false, socialThumbBusy: false });
 }
 
 function closeForm() {
-  setState({ form: null, formError: null, socialBusy: false });
+  setState({ form: null, formError: null, socialBusy: false, socialThumbBusy: false });
 }
 
 // ---------- click delegation ----------
@@ -696,13 +696,74 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   // Cancelar descarta; cerrar (×, Escape, clic fuera) conserva lo escrito.
   'close-social-form': () => { forgetSocialDraft(); closeForm(); },
   'dismiss-social-form': () => {
-    if (state.socialBusy) return;
+    if (state.socialBusy || state.socialThumbBusy) return;
     const id = state.form?.editingId ?? null;
     const saved = savedSocialDraft(id);
     const changed = Object.entries(state.socialDraft).filter(([k, v]) => v !== saved[k as keyof SocialDraft]);
     forgetSocialDraft();
     if (changed.length) state.socialUnsaved[id ?? 'new'] = Object.fromEntries(changed);
     closeForm();
+  },
+  'social-thumb-pick': () => {
+    if (state.socialBusy || state.socialThumbBusy) return;
+    document.getElementById('social-thumb-file')?.click();
+  },
+  'social-thumb-clear': () => {
+    if (state.socialBusy || state.socialThumbBusy) return;
+    state.socialDraft = { ...readSocialForm(), thumbnailUrl: '' };
+    setState({ formError: null });
+  },
+  'social-thumb-import': () => {
+    if (state.socialBusy || state.socialThumbBusy) return;
+    const d = state.socialDraft = readSocialForm();
+    const url = d.thumbUrlInput.trim();
+    if (!url) {
+      setState({ formError: 'Pega una URL de imagen (https://…) para importarla.' });
+      document.getElementById('social-thumb-url-input')?.focus();
+      return;
+    }
+    setState({ socialThumbBusy: true, formError: null });
+    adminApi<{ thumbnail_url: string }>('/api/admin/social/thumbnail/from-url', { method: 'POST', body: { url } })
+      .then((res) => {
+        state.socialDraft = { ...state.socialDraft, thumbnailUrl: res.thumbnail_url, thumbUrlInput: '' };
+        setState({ socialThumbBusy: false, successMsg: 'Miniatura importada y guardada en CREA.' });
+      })
+      .catch((err: ApiError) => {
+        setState({ socialThumbBusy: false, formError: err.message });
+      });
+  },
+  'social-thumb-generate': () => {
+    if (state.socialBusy || state.socialThumbBusy) return;
+    const d = state.socialDraft = readSocialForm();
+    const epRaw = d.episodeNumber.trim();
+    const epNum = epRaw ? Number(epRaw) : null;
+    if (epRaw && (!Number.isInteger(epNum) || (epNum as number) < 1 || (epNum as number) > 9999)) {
+      setState({ formError: 'El número de episodio debe ser un número entre 1 y 9999.' });
+      document.getElementById('social-episode')?.focus();
+      return;
+    }
+    setState({ socialThumbBusy: true, formError: null });
+    adminApi<{ thumbnail_url: string; used_base: boolean }>('/api/admin/social/thumbnail/generate', {
+      method: 'POST',
+      body: {
+        title: d.title.trim(),
+        is_tercer_tiempo: d.tercerTiempo,
+        episode_number: epNum,
+        orientation: d.orientation || null,
+        base_url: d.thumbnailUrl || null,
+        video_url: d.url.trim() || null,
+      },
+    }).then((res) => {
+      state.socialDraft = { ...state.socialDraft, thumbnailUrl: res.thumbnail_url };
+      setState({
+        socialThumbBusy: false,
+        successMsg: res.used_base
+          ? 'Portada generada sobre la captura del video.'
+          : 'Portada generada con plantilla CREA.',
+      });
+    }).catch((err: ApiError) => {
+      setState({ socialThumbBusy: false, formError: err.message });
+    });
   },
   'toggle-social': (el) => submitToggleSocial(Number(attr(el, 'data-id')), attr(el, 'data-pub') === 'true'),
   'refetch-social': (el) => submitRefetchSocial(Number(attr(el, 'data-id'))),
@@ -873,10 +934,19 @@ export function submitToggleUser(id: number, active: boolean) {
 // Lo que el formulario muestra sin cambios del editor: el video guardado o un alta vacía.
 function savedSocialDraft(id: number | null): SocialDraft {
   const post = (state.data.socialPosts || []).find((p) => p.id === id);
-  if (!post) return { url: '', title: '', orientation: '', tercerTiempo: false, published: true, position: '0' };
+  if (!post) {
+    return {
+      url: '', title: '', orientation: '', tercerTiempo: false,
+      episodeNumber: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0',
+    };
+  }
   return {
     url: post.external_url, title: post.title || '', orientation: post.orientation || '',
-    tercerTiempo: post.is_tercer_tiempo, published: post.is_published, position: String(post.position),
+    tercerTiempo: post.is_tercer_tiempo,
+    episodeNumber: post.episode_number != null ? String(post.episode_number) : '',
+    thumbnailUrl: post.thumbnail_url || '',
+    thumbUrlInput: '',
+    published: post.is_published, position: String(post.position),
   };
 }
 
@@ -891,14 +961,17 @@ function forgetSocialDraft() {
 }
 
 function readSocialForm(): SocialDraft {
-  const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+  const field = (id: string) => document.getElementById(id) as HTMLInputElement | null;
   return {
-    url: field('social-url').value,
-    title: field('social-title').value,
-    orientation: field('social-orientation').value,
-    tercerTiempo: field('social-tercer-tiempo').checked,
-    published: field('social-published').checked,
-    position: field('social-position').value,
+    url: field('social-url')?.value ?? state.socialDraft.url,
+    title: field('social-title')?.value ?? state.socialDraft.title,
+    orientation: field('social-orientation')?.value ?? state.socialDraft.orientation,
+    tercerTiempo: field('social-tercer-tiempo')?.checked ?? state.socialDraft.tercerTiempo,
+    episodeNumber: field('social-episode')?.value ?? state.socialDraft.episodeNumber,
+    thumbnailUrl: state.socialDraft.thumbnailUrl,
+    thumbUrlInput: field('social-thumb-url-input')?.value ?? state.socialDraft.thumbUrlInput,
+    published: field('social-published')?.checked ?? state.socialDraft.published,
+    position: field('social-position')?.value ?? state.socialDraft.position,
   };
 }
 
@@ -1468,15 +1541,31 @@ export function handleSubmit(e: SubmitEvent) {
     const d = state.socialDraft = readSocialForm();
     const editingId = state.form?.editingId ?? null;
     if (!d.url.trim()) return;
+    const epRaw = d.episodeNumber.trim();
+    const epNum = epRaw ? Number(epRaw) : null;
+    if (epRaw && (!Number.isInteger(epNum) || (epNum as number) < 1 || (epNum as number) > 9999)) {
+      setState({ formError: 'El número de episodio debe ser un entero entre 1 y 9999.' });
+      document.getElementById('social-episode')?.focus();
+      return;
+    }
     const pos = parseInt(d.position, 10);
     const body: Record<string, unknown> = {
       title: d.title.trim(),
       orientation: d.orientation || null,
       is_tercer_tiempo: d.tercerTiempo,
+      episode_number: epNum,
       is_published: d.published,
       position: isNaN(pos) ? 0 : pos,
     };
-    if (editingId == null) body.external_url = d.url.trim();
+    if (editingId == null) {
+      body.external_url = d.url.trim();
+      if (d.thumbnailUrl) body.thumbnail_url = d.thumbnailUrl;
+    } else {
+      const saved = (state.data.socialPosts || []).find((p) => p.id === editingId);
+      if (d.thumbnailUrl !== (saved?.thumbnail_url || '')) {
+        body.thumbnail_url = d.thumbnailUrl || null;
+      }
+    }
     setState({ socialBusy: true, formError: null });
     adminApi<SocialPost>('/api/admin/social' + (editingId == null ? '' : '/' + editingId), { method: editingId == null ? 'POST' : 'PATCH', body })
       .then((saved) => {
@@ -1550,6 +1639,33 @@ function scheduleAutosave() {
 
 export function handleChange(e: Event) {
   const target = e.target as HTMLElement;
+  if (target.id === 'social-tercer-tiempo') {
+    state.socialDraft = readSocialForm();
+    const wrap = document.getElementById('social-episode-wrap');
+    if (wrap) wrap.hidden = !state.socialDraft.tercerTiempo && !state.socialDraft.episodeNumber.trim();
+    return;
+  }
+  if (target.id === 'social-thumb-file') {
+    const input = target as HTMLInputElement;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setState({ formError: 'La imagen supera el límite de 5 MB.' });
+      return;
+    }
+    state.socialDraft = readSocialForm();
+    setState({ socialThumbBusy: true, formError: null });
+    adminApiRaw<{ thumbnail_url: string }>('/api/admin/social/thumbnail/upload', file, file.type || 'application/octet-stream')
+      .then((res) => {
+        state.socialDraft = { ...state.socialDraft, thumbnailUrl: res.thumbnail_url };
+        setState({ socialThumbBusy: false, successMsg: 'Miniatura cargada.' });
+      })
+      .catch((err: ApiError) => {
+        setState({ socialThumbBusy: false, formError: err.message });
+      });
+    return;
+  }
   if (target.id === 'radar-source-select') {
     const val = (target as HTMLSelectElement).value;
     setState({ radarSource: val, radarPage: 0, radarSelectedTopicIds: [] });

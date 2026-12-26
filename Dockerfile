@@ -26,9 +26,9 @@ FROM node:22-slim
 
 WORKDIR /app/apps/api
 
-# ffmpeg: concatena las cortinillas fijas del podcast con la voz narrada
-# (lib/podcast-audio.js). Solo lectura de assets/ + /tmp para el mezclado.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+# ffmpeg: cortinillas del podcast (lib/podcast-audio.js).
+# fonts-dejavu-core: tipografía base para miniaturas SVG renderizadas con sharp (lib/social-thumbnail.js).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Instalar deps primero para cachear la capa mientras el código cambia.

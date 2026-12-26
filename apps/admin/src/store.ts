@@ -161,6 +161,7 @@ export interface SocialPost {
   position: number;
   orientation: 'vertical' | 'horizontal' | null;
   is_tercer_tiempo: boolean;
+  episode_number: number | null;
   created_at: string;
   updated_at: string;
   fetched_at: string | null;
@@ -174,6 +175,9 @@ export interface SocialDraft {
   title: string;
   orientation: string;
   tercerTiempo: boolean;
+  episodeNumber: string;
+  thumbnailUrl: string;
+  thumbUrlInput: string;
   published: boolean;
   position: string;
 }
@@ -655,6 +659,7 @@ export interface State {
   form: { kind: 'user' | 'service' | 'fbAccount' | 'client' | 'social'; editingId: number | null } | null;
   formError: string | null;
   socialBusy: boolean;
+  socialThumbBusy: boolean;
   socialDraft: SocialDraft;
   /** Lo escrito al cerrar el panel sin guardar, por id de video ('new' = alta). Solo los
    *  campos cambiados: si la fila se publicó o movió entre tanto, no se pisa eso. */
@@ -758,8 +763,8 @@ export function initialState(): State {
   selectedRadarId: null,
   radarAnalysisByTopic: {}, radarAnalysisBusy: null,
   configTab: 'usuarios', showNotifications: false, notifError: false,
-  form: null, formError: null, socialBusy: false,
-  socialDraft: { url: '', title: '', orientation: '', tercerTiempo: false, published: true, position: '0' },
+  form: null, formError: null, socialBusy: false, socialThumbBusy: false,
+  socialDraft: { url: '', title: '', orientation: '', tercerTiempo: false, episodeNumber: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0' },
   socialUnsaved: {},
   newsletterContent: null, newsletterBusy: false, newsletterSending: false, newsletterSaving: false,
   newsletterPreview: null, newsletterPreviewDevice: 'desktop', newsletterSubscriberCount: null,
@@ -848,6 +853,30 @@ export function adminApi<T = any>(path: string, opts: ApiOpts = {}): Promise<T> 
         // entrar — el usuario quedaba atascado hasta limpiar el navegador a mano.
         // Solo con sesión activa: un 401 de /auth/login es "contraseña incorrecta" y
         // lo maneja el propio formulario.
+        if (res.status === 401 && state.user) expireSession();
+        const err = new Error((json && json.error) || 'API respondió ' + res.status) as ApiError;
+        err.status = res.status;
+        err.fields = json && json.fields;
+        throw err;
+      }
+      return json as T;
+    });
+  });
+}
+
+export function adminApiRaw<T = any>(path: string, body: Blob, contentType: string): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': contentType || 'application/octet-stream' };
+  const csrf = csrfToken();
+  if (csrf) headers['X-CSRF-Token'] = csrf;
+  return apiFetch(path, {
+    method: 'POST',
+    headers,
+    credentials: 'same-origin',
+    body,
+  }).then((res) => {
+    if (res.status === 204) return null as T;
+    return res.json().catch(() => null).then((json) => {
+      if (!res.ok) {
         if (res.status === 401 && state.user) expireSession();
         const err = new Error((json && json.error) || 'API respondió ' + res.status) as ApiError;
         err.status = res.status;

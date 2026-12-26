@@ -8,15 +8,19 @@ interface Props {
   className?: string;
   title?: string;
   hasThumb?: boolean;
+  thumbSrc?: string;
   externalUrl?: string;
 }
 
-const { id, network, ratio = 'horizontal', className = '', title: rawTitle, hasThumb = false, externalUrl } = Astro.props;
+const { id, network, ratio = 'horizontal', className = '', title: rawTitle, hasThumb = false, thumbSrc, externalUrl } = Astro.props;
 const provider = providerName(network);
 const title = rawTitle || `Video de ${provider}`;
 const base = `/api/public/social/${encodeURIComponent(id)}`;
 const vertical = ratio === 'vertical';
 const noticeId = `aviso-video-${id}`;
+// No exponer enlaces directos a Google Drive en el DOM público.
+const publicExternalUrl = network === 'drive' ? undefined : externalUrl;
+const resolvedThumb = thumbSrc || (hasThumb ? `${base}/thumb` : undefined);
 ---
 <div
   class:list={['social-embed', { 'social-embed--vertical': vertical }, className]}
@@ -24,12 +28,12 @@ const noticeId = `aviso-video-${id}`;
   data-network={network}
   data-provider={provider}
   data-title={title}
-  data-external-url={externalUrl}
+  data-external-url={publicExternalUrl}
   data-embed-url={`${base}/embed`}
 >
   <span class="social-embed__fallback" aria-hidden="true">{title}</span>
   {/* La miniatura sale de nuestro servidor: antes del clic no se conecta con la red. */}
-  {hasThumb && <img src={`${base}/thumb`} alt="" loading="lazy" decoding="async" data-social-thumb />}
+  {resolvedThumb && <img src={resolvedThumb} alt="" loading="lazy" decoding="async" data-social-thumb />}
   <button type="button" class="social-embed__play" data-social-load aria-label={`Reproducir: ${title}`} aria-describedby={noticeId} aria-haspopup={vertical ? 'dialog' : undefined}>
     <span class="social-embed__icon">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
@@ -103,7 +107,9 @@ const noticeId = `aviso-video-${id}`;
       const message = document.createElement('p');
       message.className = 'social-embed__error';
       message.setAttribute('role', 'alert');
-      message.textContent = `Este video solo se puede ver en ${provider}`;
+      message.textContent = externalUrl
+        ? `Este video solo se puede ver en ${provider}`
+        : 'Este video no está disponible en este momento.';
       if (externalUrl) {
         const link = document.createElement('a');
         link.href = externalUrl;
