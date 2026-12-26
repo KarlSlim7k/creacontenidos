@@ -16,7 +16,26 @@ global.fetch = async () => {
   return { ok: true, json: async () => ({ title: 'Fixture', author_name: 'Fixture', thumbnail_url: 'https://example.test/thumbnail.jpg' }) };
 };
 
+function checkFeed() {
+  const { parseFeed } = require('../src/lib/social-youtube-cron');
+  const entry = (id, title, path = 'watch?v=') => `<entry><title>${title}</title><link rel="alternate" href="https://www.youtube.com/${path}${id}"/></entry>`;
+  const xml = '<feed><title>Crea Contenidos</title>'
+    + entry('aaaaaaaaaaa', 'Tercer Tiempo 81x 1')
+    + entry('bbbbbbbbbbb', 'Final de Campe&#39;n &amp; Final de Campeón de Campeones')
+    + entry('ccccccccccc', 'Emisión en directo de Crea Contenidos')
+    + entry('ddddddddddd', 'Cuentos de Wensis Ep. 3')
+    + entry('eeeeeeeeeee', 'Un corto', 'shorts/') + '</feed>';
+  assert.deepEqual(parseFeed(xml).map((v) => [v.url.slice(-11), v.program, v.episodeNumber]), [
+    ['aaaaaaaaaaa', 'tercer_tiempo', 81],
+    ['bbbbbbbbbbb', 'especiales', null],
+    ['ccccccccccc', null, null],
+    ['ddddddddddd', 'wensis', 3],
+  ]);
+  assert.equal(parseFeed(xml)[1].title, "Final de Campe'n & Final de Campeón de Campeones");
+}
+
 (async () => {
+  checkFeed();
   const existingUrl = 'https://youtu.be/aaaaaaaaaaa';
   query = async (sql, params) => {
     assert.match(sql, /^SELECT/);
@@ -201,7 +220,7 @@ async function checkList(get) {
   };
   const rows = await (await get('/public/social?limit=5&offset=24')).json();
   assert.deepEqual(rows.map((r) => r.author_name), [null, null, null, 'Crea Contenidos', null]);
-  assert.match(seen.sql, /ORDER BY position ASC, created_at DESC, id DESC\s+LIMIT \$1 OFFSET \$2/);
+  assert.match(seen.sql, /ORDER BY position ASC, COALESCE\(social_posts\.aired_at, social_posts\.created_at::date\) DESC, created_at DESC, id DESC\s+LIMIT \$1 OFFSET \$2/);
   assert.deepEqual(seen.params, [5, 24]);
   for (const bad of ['-3', 'abc']) {
     await get('/public/social?offset=' + bad);

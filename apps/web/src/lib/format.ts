@@ -36,6 +36,14 @@ export function fechaLarga(iso: string): string {
   return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Mexico_City' });
 }
 
+const PROGRAM_NAMES: Record<string, string> = {
+  tercer_tiempo: 'Tercer Tiempo', wensis: 'Cuentos de Wensis', especiales: 'Especiales', cuentame: 'Cuéntame de Perote',
+};
+
+export function programName(program: string | null): string {
+  return PROGRAM_NAMES[program || ''] || 'Producción CREA';
+}
+
 const VIDEO_PROVIDERS: Record<string, string> = {
   drive: 'Google Drive', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram',
 };

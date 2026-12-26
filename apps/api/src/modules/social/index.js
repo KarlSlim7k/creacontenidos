@@ -240,7 +240,9 @@ function detectNetwork(url) {
   return null;
 }
 
-const POST_FIELDS = 'id, network, external_url, title, author_name, thumbnail_url, is_published, position, orientation, is_tercer_tiempo, episode_number, created_at, updated_at, fetched_at';
+// aired_at sale como texto: un DATE convertido a Date se corre un día según la zona horaria.
+const POST_FIELDS = "id, network, external_url, title, author_name, thumbnail_url, is_published, position, orientation, program, episode_number, to_char(aired_at, 'YYYY-MM-DD') AS aired_at, created_at, updated_at, fetched_at";
+const PROGRAMS = ['tercer_tiempo', 'wensis', 'especiales', 'cuentame'];
 const ORIENTATIONS = ['vertical', 'horizontal'];
 const LOCAL_IMAGE_RE = /^\/api\/public\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -270,7 +272,7 @@ async function cleanupOrphanLocalThumb(url) {
 // e inserta. Compartido por POST /admin/social (URL manual del editor) y por
 // social-youtube-cron.js (canal propio). El title y thumbnail_url que elige el editor
 // ganan sobre los del proveedor. Devuelve { error } o { duplicate: true } en vez de tirar.
-async function insertSocialPost(inputUrl, { position = 0, published = true, createdBy = null, title = null, orientation = null, tercerTiempo = false, episodeNumber = null, thumbnailUrl = null, requireTitle = false } = {}) {
+async function insertSocialPost(inputUrl, { position = 0, published = true, createdBy = null, title = null, orientation = null, program = null, episodeNumber = null, airedAt = null, thumbnailUrl = null, requireTitle = false } = {}) {
   const network = detectNetwork(inputUrl);
   if (!network) return { error: 'unrecognized_network' };
   // El mismo archivo de Drive llega con muchas formas de URL; una sola evita duplicados.
@@ -301,11 +303,11 @@ async function insertSocialPost(inputUrl, { position = 0, published = true, crea
 
   const { rows } = await pool.query(
     `INSERT INTO social_posts (network, external_url, title, author_name, thumbnail_url,
-                                is_published, position, created_by, orientation, is_tercer_tiempo, episode_number, fetched_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $3::text IS NULL AND $4::text IS NULL THEN NULL ELSE now() END)
+                                is_published, position, created_by, orientation, program, episode_number, aired_at, fetched_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $3::text IS NULL AND $4::text IS NULL THEN NULL ELSE now() END)
      ON CONFLICT (external_url) DO NOTHING
      RETURNING ${POST_FIELDS}`,
-    [network, externalUrl, safeTitle, safeAuthor, finalThumb, published, position, createdBy, orientation, tercerTiempo, episodeNumber]
+    [network, externalUrl, safeTitle, safeAuthor, finalThumb, published, position, createdBy, orientation, program, episodeNumber, airedAt]
   );
   return rows.length ? { row: rows[0], oembedFailed } : { duplicate: true };
 }
@@ -398,7 +400,7 @@ const publicAuthor = (name) => (/^\s*(https?:\/\/|www\.)|\.(com|watch)\//i.test(
 // --- público ---
 
 // GET /api/public/social?network=tiktok&tercer_tiempo=1&limit=12&offset=0
-// Solo posts publicados, ordenados por position asc y luego recientes.
+// Solo posts publicados, ordenados por position asc y luego por transmisión (o alta).
 // NO devuelve embed_html para no inflar el payload: el frontend hace
 // GET /api/public/social/:id/embed cuando renderiza el iframe.
 router.get('/public/social', socialPublicLimiter, async (req, res, next) => {
@@ -409,12 +411,12 @@ router.get('/public/social', socialPublicLimiter, async (req, res, next) => {
     const params = [];
     let where = "is_published = true";
     if (network) { params.push(network); where += ` AND network = $${params.length}`; }
-    if (req.query.tercer_tiempo === '1') where += ' AND is_tercer_tiempo';
+    if (req.query.tercer_tiempo === '1') where += " AND program = 'tercer_tiempo'";
     params.push(limit, offset);
     const { rows } = await pool.query(
       `SELECT ${POST_FIELDS} FROM social_posts
        WHERE ${where}
-       ORDER BY position ASC, created_at DESC, id DESC
+       ORDER BY position ASC, COALESCE(social_posts.aired_at, social_posts.created_at::date) DESC, created_at DESC, id DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
@@ -521,7 +523,7 @@ router.get('/admin/social', requireAuth, requireRole('director', 'produccion'), 
   try {
     const { rows } = await pool.query(
       `SELECT sp.id, sp.network, sp.external_url, sp.title, sp.author_name, sp.thumbnail_url,
-              sp.is_published, sp.position, sp.orientation, sp.is_tercer_tiempo, sp.episode_number,
+              sp.is_published, sp.position, sp.orientation, sp.program, sp.episode_number, to_char(sp.aired_at, 'YYYY-MM-DD') AS aired_at,
               sp.created_at, sp.updated_at, sp.fetched_at,
               u.name AS created_by_name
        FROM social_posts sp LEFT JOIN users u ON u.id = sp.created_by
@@ -578,7 +580,7 @@ router.post('/admin/social/thumbnail/generate', requireAuth, requireRole('direct
   try {
     const body = req.body || {};
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 300) : '';
-    const isTercerTiempo = body.is_tercer_tiempo === true;
+    const isTercerTiempo = body.program === 'tercer_tiempo';
     const rawEp = body.episode_number;
     let episodeNumber = null;
     if (rawEp != null && rawEp !== '') {
@@ -652,12 +654,20 @@ function parseEpisodeNumber(raw) {
   return { ok: true, value: n };
 }
 
+// AAAA-MM-DD que además exista en el calendario (Postgres rechazaría un 31 de febrero con 500).
+function isDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
 // Campos que el editor llena a mano; compartido por POST y PATCH.
 function validateManualFields(body) {
   const fields = {};
   if (body.title != null && (typeof body.title !== 'string' || body.title.trim().length > 300)) fields.title = 'El título admite hasta 300 caracteres';
   if (body.orientation != null && !ORIENTATIONS.includes(body.orientation)) fields.orientation = 'Formato inválido (vertical u horizontal)';
-  if (body.is_tercer_tiempo != null && typeof body.is_tercer_tiempo !== 'boolean') fields.is_tercer_tiempo = 'Valor inválido';
+  if (body.program != null && body.program !== '' && !PROGRAMS.includes(body.program)) fields.program = 'Programa inválido';
+  if (body.aired_at != null && body.aired_at !== '' && !isDate(body.aired_at)) fields.aired_at = 'Fecha inválida (AAAA-MM-DD)';
   if (body.episode_number !== undefined && !parseEpisodeNumber(body.episode_number).ok) {
     fields.episode_number = 'El número de episodio debe ser un entero entre 1 y 9999';
   }
@@ -691,8 +701,9 @@ router.post('/admin/social', requireAuth, requireRole('director', 'produccion'),
       createdBy: req.user.id,
       title: (req.body.title || '').trim() || null,
       orientation: req.body.orientation || null,
-      tercerTiempo: req.body.is_tercer_tiempo === true,
+      program: req.body.program || null,
       episodeNumber: ep,
+      airedAt: req.body.aired_at || null,
       thumbnailUrl: customThumb,
       requireTitle: published,
     });
@@ -740,8 +751,11 @@ router.patch('/admin/social/:id', requireAuth, requireRole('director', 'producci
     if (req.body.orientation !== undefined) {
       params.push(req.body.orientation); sets.push(`orientation = $${params.length}`);
     }
-    if (typeof req.body.is_tercer_tiempo === 'boolean') {
-      params.push(req.body.is_tercer_tiempo); sets.push(`is_tercer_tiempo = $${params.length}`);
+    if (req.body.program !== undefined) {
+      params.push(req.body.program || null); sets.push(`program = $${params.length}`);
+    }
+    if (req.body.aired_at !== undefined) {
+      params.push(req.body.aired_at || null); sets.push(`aired_at = $${params.length}`);
     }
     if (req.body.episode_number !== undefined) {
       params.push(parseEpisodeNumber(req.body.episode_number).value); sets.push(`episode_number = $${params.length}`);

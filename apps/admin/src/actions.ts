@@ -747,7 +747,7 @@ const clickHandlers: Record<string, (el: Element) => void> = {
       method: 'POST',
       body: {
         title: d.title.trim(),
-        is_tercer_tiempo: d.tercerTiempo,
+        program: d.program || null,
         episode_number: epNum,
         orientation: d.orientation || null,
         base_url: d.thumbnailUrl || null,
@@ -936,13 +936,14 @@ function savedSocialDraft(id: number | null): SocialDraft {
   const post = (state.data.socialPosts || []).find((p) => p.id === id);
   if (!post) {
     return {
-      url: '', title: '', orientation: '', tercerTiempo: false,
-      episodeNumber: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0',
+      url: '', title: '', orientation: '', program: '',
+      episodeNumber: '', airedAt: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0',
     };
   }
   return {
     url: post.external_url, title: post.title || '', orientation: post.orientation || '',
-    tercerTiempo: post.is_tercer_tiempo,
+    program: post.program || '',
+    airedAt: post.aired_at || '',
     episodeNumber: post.episode_number != null ? String(post.episode_number) : '',
     thumbnailUrl: post.thumbnail_url || '',
     thumbUrlInput: '',
@@ -966,7 +967,8 @@ function readSocialForm(): SocialDraft {
     url: field('social-url')?.value ?? state.socialDraft.url,
     title: field('social-title')?.value ?? state.socialDraft.title,
     orientation: field('social-orientation')?.value ?? state.socialDraft.orientation,
-    tercerTiempo: field('social-tercer-tiempo')?.checked ?? state.socialDraft.tercerTiempo,
+    program: field('social-program')?.value ?? state.socialDraft.program,
+    airedAt: field('social-aired-at')?.value ?? state.socialDraft.airedAt,
     episodeNumber: field('social-episode')?.value ?? state.socialDraft.episodeNumber,
     thumbnailUrl: state.socialDraft.thumbnailUrl,
     thumbUrlInput: field('social-thumb-url-input')?.value ?? state.socialDraft.thumbUrlInput,
@@ -1552,8 +1554,9 @@ export function handleSubmit(e: SubmitEvent) {
     const body: Record<string, unknown> = {
       title: d.title.trim(),
       orientation: d.orientation || null,
-      is_tercer_tiempo: d.tercerTiempo,
+      program: d.program || null,
       episode_number: epNum,
+      aired_at: d.airedAt || null,
       is_published: d.published,
       position: isNaN(pos) ? 0 : pos,
     };
@@ -1639,10 +1642,10 @@ function scheduleAutosave() {
 
 export function handleChange(e: Event) {
   const target = e.target as HTMLElement;
-  if (target.id === 'social-tercer-tiempo') {
+  if (target.id === 'social-program') {
     state.socialDraft = readSocialForm();
     const wrap = document.getElementById('social-episode-wrap');
-    if (wrap) wrap.hidden = !state.socialDraft.tercerTiempo && !state.socialDraft.episodeNumber.trim();
+    if (wrap) wrap.hidden = !state.socialDraft.program && !state.socialDraft.episodeNumber.trim();
     return;
   }
   if (target.id === 'social-thumb-file') {
