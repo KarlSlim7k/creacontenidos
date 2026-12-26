@@ -101,10 +101,12 @@ async function main() {
     assert.strictEqual((await patch({ orientation: 'diagonal' })).status, 400);
     const tercerTiempo = async () => (await (await fetch(`${BASE}/api/public/social?tercer_tiempo=1&limit=50`)).json()).some((p) => p.id === createdId);
     const edited = await (await patch({ title: 'Título manual', orientation: 'horizontal', is_published: true })).json();
-    assert.deepStrictEqual([edited.title, edited.orientation, edited.is_tercer_tiempo], ['Título manual', 'horizontal', false]);
+    assert.deepStrictEqual([edited.title, edited.orientation, edited.program], ['Título manual', 'horizontal', null]);
     assert.strictEqual(await tercerTiempo(), false);
-    const ttEdited = await (await patch({ is_tercer_tiempo: true, episode_number: 15 })).json();
-    assert.strictEqual(ttEdited.episode_number, 15);
+    const ttEdited = await (await patch({ program: 'tercer_tiempo', episode_number: 15, aired_at: '2026-12-21' })).json();
+    assert.deepStrictEqual([ttEdited.episode_number, ttEdited.aired_at], [15, '2026-12-21']);
+    assert.strictEqual((await patch({ program: 'novela' })).status, 400);
+    assert.strictEqual((await patch({ aired_at: '2026-02-31' })).status, 400);
     assert.strictEqual(await tercerTiempo(), true);
     assert.strictEqual((await patch({ episode_number: 0 })).status, 400);
     assert.strictEqual((await patch({ thumbnail_url: 'https://evil.example.com/x.jpg' })).status, 400);
@@ -113,7 +115,7 @@ async function main() {
     const genRes = await fetch(`${BASE}/api/admin/social/thumbnail/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
-      body: JSON.stringify({ title: 'Episodio de prueba', is_tercer_tiempo: true, episode_number: 15 }),
+      body: JSON.stringify({ title: 'Episodio de prueba', program: 'tercer_tiempo', episode_number: 15 }),
     });
     assert.strictEqual(genRes.status, 201);
     const genBody = await genRes.json();

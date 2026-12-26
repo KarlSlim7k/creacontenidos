@@ -1,7 +1,7 @@
 ---
 import SocialEmbed from './SocialEmbed.astro';
 import type { SocialPost } from '../lib/api';
-import { providerName, videoRatio } from '../lib/format';
+import { fechaLarga, programName, providerName, videoRatio } from '../lib/format';
 
 interface Props {
   post: SocialPost;
@@ -11,15 +11,15 @@ interface Props {
 
 const { post, compact = false, showExternalLink = false } = Astro.props;
 const provider = providerName(post.network);
-const date = new Date(post.created_at).toLocaleDateString('es-MX', {
-  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Mexico_City',
-});
+// Solo la fecha de transmisión: la de alta no lo es. Al mediodía UTC no cambia de día en México.
+const date = post.aired_at ? fechaLarga(`${post.aired_at}T12:00:00Z`) : null;
+const labelBase = programName(post.program);
 // Facebook corta algunos títulos a media palabra ("C… See more"): mejor decir qué es y de cuándo.
 const clean = (post.title || '').replace(/\s+/g, ' ').trim();
 const usable = clean !== '' && !/(…|\.\.\.) ?see more$/i.test(clean);
-const title = usable ? clean : `${post.is_tercer_tiempo ? 'Tercer Tiempo' : 'Producción CREA'} · ${date}`;
+const title = usable ? clean : [labelBase, date].filter(Boolean).join(' · ');
 const author = post.author_name && !/^\s*(https?:\/\/|www\.)/i.test(post.author_name) ? post.author_name : null;
-const labelBase = post.is_tercer_tiempo ? 'Tercer Tiempo' : 'Producción CREA';
+const info = [!compact && author, usable && date].filter(Boolean).join(' · ');
 const eyebrow = post.episode_number ? `${labelBase} · Ep. ${post.episode_number}` : labelBase;
 const localThumb = post.thumbnail_url && post.thumbnail_url.startsWith('/api/public/images/')
   ? `${post.thumbnail_url}?w=640`
@@ -39,9 +39,7 @@ const showLink = showExternalLink && post.network !== 'drive';
   <div class="video-card__meta">
     <p class="video-card__network">{eyebrow}</p>
     <h3 class="video-card__title">{title}</h3>
-    {(usable || (author && !compact)) && (
-      <p class="video-card__info">{[!compact && author, usable && date].filter(Boolean).join(' · ')}</p>
-    )}
+    {info && <p class="video-card__info">{info}</p>}
     {showLink && (
       <a class="video-card__link" href={post.external_url} target="_blank" rel="noopener noreferrer">Ver en {provider} &rarr;</a>
     )}

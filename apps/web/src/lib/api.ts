@@ -98,8 +98,9 @@ export interface SocialPost {
   author_name: string | null;
   thumbnail_url: string | null;
   orientation: 'vertical' | 'horizontal' | null;
-  is_tercer_tiempo: boolean;
+  program: 'tercer_tiempo' | 'wensis' | 'especiales' | 'cuentame' | null;
   episode_number?: number | null;
+  aired_at?: string | null;
   created_at: string;
 }
 

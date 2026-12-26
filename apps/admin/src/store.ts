@@ -160,8 +160,9 @@ export interface SocialPost {
   is_published: boolean;
   position: number;
   orientation: 'vertical' | 'horizontal' | null;
-  is_tercer_tiempo: boolean;
+  program: 'tercer_tiempo' | 'wensis' | 'especiales' | 'cuentame' | null;
   episode_number: number | null;
+  aired_at: string | null;
   created_at: string;
   updated_at: string;
   fetched_at: string | null;
@@ -174,8 +175,9 @@ export interface SocialDraft {
   url: string;
   title: string;
   orientation: string;
-  tercerTiempo: boolean;
+  program: string;
   episodeNumber: string;
+  airedAt: string;
   thumbnailUrl: string;
   thumbUrlInput: string;
   published: boolean;
@@ -764,7 +766,7 @@ export function initialState(): State {
   radarAnalysisByTopic: {}, radarAnalysisBusy: null,
   configTab: 'usuarios', showNotifications: false, notifError: false,
   form: null, formError: null, socialBusy: false, socialThumbBusy: false,
-  socialDraft: { url: '', title: '', orientation: '', tercerTiempo: false, episodeNumber: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0' },
+  socialDraft: { url: '', title: '', orientation: '', program: '', episodeNumber: '', airedAt: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0' },
   socialUnsaved: {},
   newsletterContent: null, newsletterBusy: false, newsletterSending: false, newsletterSaving: false,
   newsletterPreview: null, newsletterPreviewDevice: 'desktop', newsletterSubscriberCount: null,

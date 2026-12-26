@@ -1,6 +1,6 @@
 // CREA Panel Admin — pantallas Producciones (social embeds) y Publicadas.
 import { state, type SocialPost, type Proposal, type StudioMagazineItem } from '../store';
-import { esc, loadingCard, errorCard, relativeTime, badge, paginateRows, renderPager, safeHttpUrl, detectNetwork, NETWORK_LABELS, capitalize } from '../util';
+import { esc, loadingCard, errorCard, relativeTime, badge, paginateRows, renderPager, safeHttpUrl, detectNetwork, NETWORK_LABELS, PROGRAM_LABELS, capitalize } from '../util';
 import { icon, type IconName } from '../icons';
 
 const NETWORK_COLORS: Record<string, { color: string; iconName: IconName }> = {
@@ -135,7 +135,7 @@ ${Object.entries(NETWORK_LABELS).map(([id, label]) => `${label} (${posts.filter(
           <div class="padmin-cell-main">
             <p class="padmin-row-title" style="margin:0 0 2px;font-size:13px;line-height:1.3;">${p.title ? esc(p.title) : '<span style="color:var(--mute-2);font-style:italic;">(Sin título)</span>'}</p>
             <div style="display:flex;gap:8px;align-items:center;font-size:11px;color:var(--text-mute);">
-              ${p.is_tercer_tiempo ? `<span>Tercer Tiempo${p.episode_number ? ` · Ep. ${p.episode_number}` : ''}</span> · ` : (p.episode_number ? `<span>Ep. ${p.episode_number}</span> · ` : '')}${p.author_name ? `<span>${esc(p.author_name)}</span> · ` : ''}
+              ${p.program ? `<span>${esc(PROGRAM_LABELS[p.program])}${p.episode_number ? ` · Ep. ${p.episode_number}` : ''}</span> · ` : (p.episode_number ? `<span>Ep. ${p.episode_number}</span> · ` : '')}${p.author_name ? `<span>${esc(p.author_name)}</span> · ` : ''}
               ${safeExt ? `<a href="${esc(safeExt)}" target="_blank" rel="noopener noreferrer" style="color:var(--brand);text-decoration:none;display:inline-flex;align-items:center;gap:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;">${icon('externalLink', { size: 11 })} Ver original</a>` : ''}
             </div>
           </div>
@@ -180,7 +180,7 @@ function renderSocialForm(): string {
   const safeThumb = safeHttpUrl(d.thumbnailUrl);
   const isCustomThumb = safeThumb.startsWith('/api/public/images/');
   const thumbDisabled = state.socialBusy || state.socialThumbBusy ? ' disabled' : '';
-  const showEpisode = d.tercerTiempo || Boolean(d.episodeNumber.trim());
+  const showEpisode = Boolean(d.program || d.episodeNumber.trim());
 
   return `<div class="padmin-overlay">
     <div class="padmin-overlay-bg" data-action="dismiss-social-form"></div>
@@ -208,11 +208,20 @@ function renderSocialForm(): string {
           <label for="social-orientation">Formato</label>
           <select id="social-orientation">${option('', 'Automático (según el enlace)')}${option('horizontal', 'Horizontal')}${option('vertical', 'Vertical')}</select>
         </div>
-        <div class="padmin-field padmin-field-inline"><input id="social-tercer-tiempo" type="checkbox"${d.tercerTiempo ? ' checked' : ''}><label for="social-tercer-tiempo">Es Tercer Tiempo (sale también en portada y en su página)</label></div>
+        <div class="padmin-field">
+          <label for="social-program">Programa</label>
+          <select id="social-program">${[['', 'Sin programa'], ...Object.entries(PROGRAM_LABELS)].map(([value, label]) => `<option value="${value}"${d.program === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
+          <p class="padmin-row-meta" style="margin:0;">Tercer Tiempo sale también en portada y en su página.</p>
+        </div>
         <div id="social-episode-wrap" class="padmin-field"${showEpisode ? '' : ' hidden'}>
           <label for="social-episode">Número de episodio (opcional)</label>
           <input id="social-episode" type="text" inputmode="numeric" maxlength="4" placeholder="Ej. 42" value="${esc(d.episodeNumber)}">
           <p class="padmin-row-meta" style="margin:0;">Se muestra en la tarjeta pública y en la portada generada (Ep. 42).</p>
+        </div>
+        <div class="padmin-field">
+          <label for="social-aired-at">Fecha de transmisión (opcional)</label>
+          <input id="social-aired-at" type="date" value="${esc(d.airedAt)}">
+          <p class="padmin-row-meta" style="margin:0;">Si la dejas vacía, la tarjeta pública no muestra fecha.</p>
         </div>
 
         <div class="padmin-field">
@@ -235,7 +244,7 @@ function renderSocialForm(): string {
             <input id="social-thumb-url-input" type="url" placeholder="O pega URL de imagen externa (https://…)" value="${esc(d.thumbUrlInput)}" style="flex:1;min-width:0;"${thumbDisabled}>
             <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="social-thumb-import"${thumbDisabled}>Importar</button>
           </div>
-          <p class="padmin-row-meta" style="margin:4px 0 0;">“Generar portada” arma una miniatura con tu título${d.tercerTiempo ? ', Tercer Tiempo y # de episodio' : ''} sobre la captura del video o tu imagen actual.</p>
+          <p class="padmin-row-meta" style="margin:4px 0 0;">“Generar portada” arma una miniatura con tu título${d.program === 'tercer_tiempo' ? ', Tercer Tiempo y # de episodio' : ''} sobre la captura del video o tu imagen actual.</p>
         </div>
 
         <div class="padmin-field padmin-field-inline"><input id="social-published" type="checkbox"${d.published ? ' checked' : ''}><label for="social-published">Visible en el sitio (sin marcar queda como borrador)</label></div>

@@ -205,6 +205,10 @@ export const navItemsAll: { id: Screen; label: string }[] = [
   { id: 'configuracion', label: 'Configuración' },
 ];
 
+export const PROGRAM_LABELS: Record<string, string> = {
+  tercer_tiempo: 'Tercer Tiempo', wensis: 'Cuentos de Wensis', especiales: 'Especiales', cuentame: 'Cuéntame de Perote',
+};
+
 export const NETWORK_LABELS: Record<string, string> = {
   drive: 'Google Drive', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram',
 };
