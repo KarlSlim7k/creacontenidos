@@ -174,7 +174,15 @@ Abre `http://localhost:4000/estudio`.
 
 - **Permisos:** hay permiso de los conductores y permiso por escrito de Picatrend.
 - **Al Ángulo:** su logo se borró del cuadro de la portada y de Tercer Tiempo. Sigue dentro de los videos y sus miniaturas.
-- **Publicidad en el sitio:** banner, cintillo, logo en pantalla y notas patrocinadas. El sitio todavía no tiene dónde mostrar los tres primeros; hay que construirlo al vender el primero.
+- **Publicidad en el sitio:** banner, cintillo, logo en pantalla y notas patrocinadas. Los tres primeros se administran en el panel, en Configuración → Publicidad (26-dic-2026).
+
+### Respuestas del 26-dic-2026
+
+- **Avisos:** cada mensaje de los formularios llega por correo a `LEADS_EMAIL` (`pauta@crea-contenidos.com`).
+- **Picatrend:** es un cómic propio de CREA, no un cliente. El de septiembre está en `/revistas/picatrend-sobreviviendo-a-septiembre`.
+- **WhatsApp:** botón a la vista y deshabilitado hasta tener el número.
+- **Paquetes con precio:** por ahora no; solo el botón de contacto.
+- **Pendiente de recibir:** media kit en PDF, fotos propias del foro y número de WhatsApp.
 
 ### Fase 1. Dejar de prometer de más (se puede publicar sola)
 

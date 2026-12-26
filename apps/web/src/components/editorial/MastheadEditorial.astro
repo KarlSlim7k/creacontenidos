@@ -3,6 +3,7 @@ import { todayLabel, currentWeather } from '../../lib/weather';
 import NewsletterForm from '../NewsletterForm.astro';
 import CofreDivider from './CofreDivider.astro';
 import EditorialNav from './EditorialNav.astro';
+import Anuncio from '../Anuncio.astro';
 
 const today = todayLabel();
 const weather = await currentWeather();
@@ -20,6 +21,7 @@ const weather = await currentWeather();
 
 <div class="ed-masthead">
   <a href="/" class="logo"><img src="/assets/img/logo-crea.png" alt="CREA Contenidos" width="68" height="40"></a>
+  <Anuncio tipo="logo" />
   <div style="display:flex;align-items:center;gap:18px;">
     <div class="tagline desktop-only">Medio digital local del corredor Perote &middot; Xalapa &middot; Puebla</div>
     <a href="/estudio" class="visit-estudio">Anúnciate &rarr;</a>

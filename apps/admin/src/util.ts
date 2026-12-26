@@ -179,7 +179,7 @@ export function landingFor(role: string): Screen {
 // Pestañas de Configuración que ve cada rol: la pantalla y su carga de datos leen de aquí.
 export function configTabs(role: string, needs2fa: boolean): string[] {
   if (needs2fa) return ['perfil'];
-  if (role === 'director') return ['usuarios', 'permisos', 'integraciones', 'newsletter', 'servicios', 'cuentas-fb', 'metricas-sitio', 'perfil'];
+  if (role === 'director') return ['usuarios', 'permisos', 'integraciones', 'newsletter', 'servicios', 'publicidad', 'cuentas-fb', 'metricas-sitio', 'perfil'];
   // Producción: la API le deja la agenda del boletín, no el horario.
   return role === 'produccion' ? ['integraciones', 'newsletter', 'perfil'] : ['integraciones', 'perfil'];
 }

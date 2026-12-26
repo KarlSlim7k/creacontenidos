@@ -2,7 +2,7 @@
 import {
   state, setState, setData, adminApi, adminApiRaw, adminApiBlob, loadScreenData, mergeKey, setProposalsKey, isSoundMuted,
   loadRadarTopics, loadRadarSummary, loadRadarStats, loadRadarAnalysis, loadNewsletterCandidates, refreshCurrentScreen,
-  type Screen, type ApiError, type EditorDraft, type Proposal, type Idea, type Client, type Lead, type Service,
+  type Screen, type ApiError, type EditorDraft, type Proposal, type Idea, type Client, type Lead, type Service, type Ad,
   type AdminUser, type SocialPost, type SocialDraft, type FbAccount, type CompetitorPost, type Topic, type DistLogEntry, type RadarSource,
   type NewsletterEvent, type NewsletterSettings, type NewsletterContent, type SiteMetrics, type QaResult, type TrustedDevice,
   type EditChatHunk, type MyProfile, type EditorialSettings, type TwoFaSetup, type EditorialAnalysis,
@@ -36,8 +36,8 @@ function firstFieldError(err: ApiError): string {
 // Un solo estado de formulario (ver State.form): abrir siempre limpia el error del
 // formulario anterior y cerrar siempre lo limpia todo — antes cada uno de los cinco
 // repetía su propio trío de campos y alguno se olvidaba (socialBusy quedaba colgado).
-function openForm(kind: 'user' | 'service' | 'fbAccount' | 'client' | 'social', editingId: number | null = null) {
-  setState({ form: { kind, editingId }, formError: null, socialBusy: false, socialThumbBusy: false });
+function openForm(kind: 'user' | 'service' | 'ad' | 'fbAccount' | 'client' | 'social', editingId: number | null = null) {
+  setState({ form: { kind, editingId }, formError: null, socialBusy: false, socialThumbBusy: false, adImage: null });
 }
 
 function closeForm() {
@@ -410,6 +410,10 @@ const clickHandlers: Record<string, (el: Element) => void> = {
   'open-new-service': () => openForm('service'),
   'edit-service': (el) => openForm('service', Number(attr(el, 'data-id'))),
   'close-service-form': () => closeForm(),
+  'open-new-ad': () => openForm('ad'),
+  'edit-ad': (el) => openForm('ad', Number(attr(el, 'data-id'))),
+  'close-ad-form': () => closeForm(),
+  'delete-ad': (el) => submitDeleteAd(Number(attr(el, 'data-id'))),
   'delete-service': (el) => submitDeleteService(Number(attr(el, 'data-id'))),
   'open-new-fb-account': () => openForm('fbAccount'),
   'edit-fb-account': (el) => openForm('fbAccount', Number(attr(el, 'data-id'))),
@@ -911,6 +915,15 @@ export function submitDeleteService(id: number) {
     .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
 }
 
+export function submitDeleteAd(id: number) {
+  if (!confirm('¿Eliminar este anuncio? Sale del sitio de inmediato. No se puede deshacer.')) return;
+  adminApi('/api/commercial/ads/' + id, { method: 'DELETE' })
+    .then(() => {
+      setData({ ads: (state.data.ads || []).filter((a) => a.id !== id) });
+    })
+    .catch((err: ApiError) => { setState({ errorMsg: err.message }); });
+}
+
 export function submitDeleteFbAccount(id: number) {
   if (!confirm('¿Eliminar esta cuenta de Facebook? Ya no se usará al escanear.')) return;
   adminApi('/api/listening/competitors/accounts/' + id, { method: 'DELETE' })
@@ -1396,6 +1409,29 @@ export function handleSubmit(e: SubmitEvent) {
     }).catch((err: ApiError) => {
       setState({ formError: firstFieldError(err) });
     });
+  } else if (action === 'submit-ad') {
+    e.preventDefault();
+    const adId = state.form?.kind === 'ad' ? state.form.editingId : null;
+    const adBody = {
+      slot: q('#ad-slot').value,
+      advertiser: q('#ad-advertiser').value,
+      message: q('#ad-message').value,
+      link_url: q('#ad-link').value,
+      image_url: state.adImage ?? (state.data.ads || []).find((a) => a.id === adId)?.image_url,
+      starts_on: q('#ad-starts').value,
+      ends_on: q('#ad-ends').value,
+      active: q('#ad-active').checked,
+    };
+    const adReq = adId
+      ? adminApi<Ad>('/api/commercial/ads/' + adId, { method: 'PUT', body: adBody })
+      : adminApi<Ad>('/api/commercial/ads', { method: 'POST', body: adBody });
+    adReq.then((saved) => {
+      closeForm();
+      const list = state.data.ads || [];
+      setData({ ads: adId ? list.map((a) => a.id === adId ? saved : a) : [saved, ...list] });
+    }).catch((err: ApiError) => {
+      setState({ formError: firstFieldError(err) });
+    });
   } else if (action === 'submit-fb-account') {
     e.preventDefault();
     const fbaBody = {
@@ -1667,6 +1703,15 @@ export function handleChange(e: Event) {
       .catch((err: ApiError) => {
         setState({ socialThumbBusy: false, formError: err.message });
       });
+    return;
+  }
+  if (target.id === 'ad-file') {
+    const file = (target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    // La misma subida que las miniaturas: valida, quita metadatos y guarda en WebP (máx. 1280 px).
+    adminApiRaw<{ thumbnail_url: string }>('/api/admin/social/thumbnail/upload', file, file.type)
+      .then((res) => { setState({ adImage: res.thumbnail_url, formError: null }); })
+      .catch((err: ApiError) => { setState({ formError: err.message }); });
     return;
   }
   if (target.id === 'radar-source-select') {

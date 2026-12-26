@@ -4,6 +4,7 @@ import EmptyState from '../../../components/EmptyState.astro';
 import ShareButtons from '../../../components/ShareButtons.astro';
 import SocialEmbed from '../../../components/SocialEmbed.astro';
 import VideoCard from '../../../components/VideoCard.astro';
+import Anuncio from '../../../components/Anuncio.astro';
 import { creaApi, ApiError, OFFLINE_STATE, type SocialPost } from '../../../lib/api';
 import { providerName, videoRatio } from '../../../lib/format';
 import { airDate, programaDe, programaHref, videoHref, videoTitle } from '../../../lib/programas';
@@ -53,6 +54,8 @@ const neighbors = post ? [{ label: 'Anterior', video: post.prev }, { label: 'Sig
         {post.network !== 'drive' && (
           <a class="video-page__external" href={post.external_url} target="_blank" rel="noopener noreferrer">Ver en {providerName(post.network)} &rarr;</a>
         )}
+
+        <Anuncio tipo="banner" />
 
         {neighbors.length > 0 && (
           <nav class="video-page__more" aria-label={`Más de ${programa.name}`}>

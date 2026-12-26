@@ -3,6 +3,7 @@ import '../styles/global.css';
 import HeaderSimple from '../components/editorial/HeaderSimple.astro';
 import FooterEditorial from '../components/editorial/FooterEditorial.astro';
 import MobileMenu from '../components/MobileMenu.astro';
+import Anuncio from '../components/Anuncio.astro';
 import { pageNumber } from '../lib/api';
 
 interface Props {
@@ -56,6 +57,7 @@ const fullTitle = title.includes('CREA Contenidos') ? title : `${title} · CREA 
 <noscript><div style="background:#2F5233;color:#fff;text-align:center;padding:12px;font:14px/1.5 Arial,sans-serif;">{noJsWarning}</div></noscript>
 
 <header class="container">
+  <Anuncio tipo="cintillo" />
   <slot name="header">
     <HeaderSimple />
   </slot>

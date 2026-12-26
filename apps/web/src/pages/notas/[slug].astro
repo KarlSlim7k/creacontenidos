@@ -5,6 +5,7 @@ import EmptyState from '../../components/EmptyState.astro';
 import NewsletterForm from '../../components/NewsletterForm.astro';
 import ShareButtons from '../../components/ShareButtons.astro';
 import ArticleBody from '../../components/ArticleBody.astro';
+import Anuncio from '../../components/Anuncio.astro';
 import { parseMarkdown, type Block } from '../../lib/markdown';
 import { creaApi, ApiError, OFFLINE_STATE, type Article } from '../../lib/api';
 import { notaHref, perfilHref, seccionHref, initials, fechaLarga } from '../../lib/format';
@@ -99,6 +100,7 @@ const noteUrl = new URL(Astro.url.pathname, 'https://crea-contenidos.com').toStr
             )}
           </Fragment>
         </ArticleBody>
+        <Anuncio tipo="banner" />
         {article.is_sponsored && (
           <div style="background:var(--bg-3);border-radius:8px;padding:14px 18px;font-size:13px;color:var(--text-mute);">
             Contenido patrocinado por <strong style="color:var(--text);">{article.sponsor_name || 'un aliado de CREA'}</strong>.

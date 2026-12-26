@@ -8,6 +8,7 @@ import VideoCard from '../components/VideoCard.astro';
 import SponsorCard from '../components/SponsorCard.astro';
 import NewsletterForm from '../components/NewsletterForm.astro';
 import EmptyState from '../components/EmptyState.astro';
+import Anuncio from '../components/Anuncio.astro';
 import { creaApiSafe, creaApiOrFail, magazineFormat, OFFLINE_STATE, type Article, type SocialPost, type StudioMagazine } from '../lib/api';
 import { fechaLarga, seccionHref } from '../lib/format';
 import { SECTIONS } from '../lib/sections';
@@ -81,6 +82,8 @@ const magazineHref = (m: StudioMagazine) => `/revistas/${encodeURIComponent(m.sl
         </div>
       </section>
     )}
+
+    <Anuncio tipo="banner" />
 
     {productions.length > 0 && (
       <section class="section-block">
