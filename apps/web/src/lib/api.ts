@@ -99,6 +99,7 @@ export interface SocialPost {
   thumbnail_url: string | null;
   orientation: 'vertical' | 'horizontal' | null;
   is_tercer_tiempo: boolean;
+  episode_number?: number | null;
   created_at: string;
 }
 

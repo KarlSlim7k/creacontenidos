@@ -135,7 +135,7 @@ ${Object.entries(NETWORK_LABELS).map(([id, label]) => `${label} (${posts.filter(
           <div class="padmin-cell-main">
             <p class="padmin-row-title" style="margin:0 0 2px;font-size:13px;line-height:1.3;">${p.title ? esc(p.title) : '<span style="color:var(--mute-2);font-style:italic;">(Sin título)</span>'}</p>
             <div style="display:flex;gap:8px;align-items:center;font-size:11px;color:var(--text-mute);">
-              ${p.is_tercer_tiempo ? '<span>Tercer Tiempo</span> · ' : ''}${p.author_name ? `<span>${esc(p.author_name)}</span> · ` : ''}
+              ${p.is_tercer_tiempo ? `<span>Tercer Tiempo${p.episode_number ? ` · Ep. ${p.episode_number}` : ''}</span> · ` : (p.episode_number ? `<span>Ep. ${p.episode_number}</span> · ` : '')}${p.author_name ? `<span>${esc(p.author_name)}</span> · ` : ''}
               ${safeExt ? `<a href="${esc(safeExt)}" target="_blank" rel="noopener noreferrer" style="color:var(--brand);text-decoration:none;display:inline-flex;align-items:center;gap:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;">${icon('externalLink', { size: 11 })} Ver original</a>` : ''}
             </div>
           </div>
@@ -177,6 +177,11 @@ function renderSocialForm(): string {
   const net = detectNetwork(d.url);
   const option = (value: string, label: string) => `<option value="${value}"${d.orientation === value ? ' selected' : ''}>${label}</option>`;
   const heading = editing ? 'Editar video' : 'Agregar video';
+  const safeThumb = safeHttpUrl(d.thumbnailUrl);
+  const isCustomThumb = safeThumb.startsWith('/api/public/images/');
+  const thumbDisabled = state.socialBusy || state.socialThumbBusy ? ' disabled' : '';
+  const showEpisode = d.tercerTiempo || Boolean(d.episodeNumber.trim());
+
   return `<div class="padmin-overlay">
     <div class="padmin-overlay-bg" data-action="dismiss-social-form"></div>
     <div class="padmin-drawer" role="dialog" aria-modal="true" aria-label="${heading}">
@@ -204,6 +209,35 @@ function renderSocialForm(): string {
           <select id="social-orientation">${option('', 'Automático (según el enlace)')}${option('horizontal', 'Horizontal')}${option('vertical', 'Vertical')}</select>
         </div>
         <div class="padmin-field padmin-field-inline"><input id="social-tercer-tiempo" type="checkbox"${d.tercerTiempo ? ' checked' : ''}><label for="social-tercer-tiempo">Es Tercer Tiempo (sale también en portada y en su página)</label></div>
+        <div id="social-episode-wrap" class="padmin-field"${showEpisode ? '' : ' hidden'}>
+          <label for="social-episode">Número de episodio (opcional)</label>
+          <input id="social-episode" type="text" inputmode="numeric" maxlength="4" placeholder="Ej. 42" value="${esc(d.episodeNumber)}">
+          <p class="padmin-row-meta" style="margin:0;">Se muestra en la tarjeta pública y en la portada generada (Ep. 42).</p>
+        </div>
+
+        <div class="padmin-field">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <label style="margin:0;">Miniatura</label>
+            ${safeThumb ? `<span style="font-size:11px;color:var(--text-mute);">${isCustomThumb ? 'Personalizada (CREA)' : 'Automática del enlace'}</span>` : ''}
+          </div>
+          <div style="position:relative;width:100%;aspect-ratio:16/9;max-height:175px;border-radius:8px;overflow:hidden;background:var(--bg-soft);border:0.5px solid var(--line-soft);display:flex;align-items:center;justify-content:center;margin-bottom:10px;">
+            ${safeThumb
+              ? `<img src="${esc(safeThumb)}" alt="Vista previa de miniatura" style="width:100%;height:100%;object-fit:${d.orientation === 'vertical' ? 'contain' : 'cover'};background:#121A15;" data-image-error="hide">`
+              : `<span style="font-size:12px;color:var(--text-mute);padding:12px;text-align:center;">Sin miniatura personalizada. Se usará la del enlace si está disponible.</span>`}
+          </div>
+          <input id="social-thumb-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="social-thumb-pick"${thumbDisabled}>${state.socialThumbBusy ? 'Procesando…' : 'Subir imagen'}</button>
+            <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="social-thumb-generate"${thumbDisabled}>${icon('sparkles', { size: 12, style: 'vertical-align:-1px;margin-right:3px;' })} Generar portada</button>
+            ${safeThumb ? `<button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="social-thumb-clear"${thumbDisabled}>Usar automática</button>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="social-thumb-url-input" type="url" placeholder="O pega URL de imagen externa (https://…)" value="${esc(d.thumbUrlInput)}" style="flex:1;min-width:0;"${thumbDisabled}>
+            <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="social-thumb-import"${thumbDisabled}>Importar</button>
+          </div>
+          <p class="padmin-row-meta" style="margin:4px 0 0;">“Generar portada” arma una miniatura con tu título${d.tercerTiempo ? ', Tercer Tiempo y # de episodio' : ''} sobre la captura del video o tu imagen actual.</p>
+        </div>
+
         <div class="padmin-field padmin-field-inline"><input id="social-published" type="checkbox"${d.published ? ' checked' : ''}><label for="social-published">Visible en el sitio (sin marcar queda como borrador)</label></div>
         <details style="margin-bottom:18px;"${d.position !== '0' ? ' open' : ''}>
           <summary class="padmin-t-small" style="cursor:pointer;margin-bottom:10px;">Más opciones</summary>
@@ -214,8 +248,8 @@ function renderSocialForm(): string {
           </div>
         </details>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="submit" class="padmin-btn padmin-btn-brand padmin-btn-sm" ${state.socialBusy ? 'disabled' : ''}>${state.socialBusy ? 'Guardando…' : 'Guardar'}</button>
-          <button type="button" class="padmin-btn-outline" data-action="close-social-form" ${state.socialBusy ? 'disabled' : ''}>Cancelar</button>
+          <button type="submit" class="padmin-btn padmin-btn-brand padmin-btn-sm" ${state.socialBusy || state.socialThumbBusy ? 'disabled' : ''}>${state.socialBusy ? 'Guardando…' : 'Guardar'}</button>
+          <button type="button" class="padmin-btn-outline" data-action="close-social-form" ${state.socialBusy || state.socialThumbBusy ? 'disabled' : ''}>Cancelar</button>
         </div>
       </form>
     </div>

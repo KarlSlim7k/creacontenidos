@@ -31,7 +31,7 @@ const posts = data.slice(0, PER_PAGE);
       <>
         <h2 class="visually-hidden">Videos</h2>
         <div class="prod-grid">
-          {posts.map((p) => <VideoCard post={p} />)}
+          {posts.map((p) => <VideoCard post={p} showExternalLink />)}
         </div>
         <Pagination page={page} hasNext={data.length > PER_PAGE} basePath="/producciones" />
       </>

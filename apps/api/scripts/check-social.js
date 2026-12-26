@@ -103,8 +103,26 @@ async function main() {
     const edited = await (await patch({ title: 'Título manual', orientation: 'horizontal', is_published: true })).json();
     assert.deepStrictEqual([edited.title, edited.orientation, edited.is_tercer_tiempo], ['Título manual', 'horizontal', false]);
     assert.strictEqual(await tercerTiempo(), false);
-    await patch({ is_tercer_tiempo: true });
+    const ttEdited = await (await patch({ is_tercer_tiempo: true, episode_number: 15 })).json();
+    assert.strictEqual(ttEdited.episode_number, 15);
     assert.strictEqual(await tercerTiempo(), true);
+    assert.strictEqual((await patch({ episode_number: 0 })).status, 400);
+    assert.strictEqual((await patch({ thumbnail_url: 'https://evil.example.com/x.jpg' })).status, 400);
+
+    // 7c-bis) Generar miniatura con plantilla, asignarla y verificar que /thumb la sirve.
+    const genRes = await fetch(`${BASE}/api/admin/social/thumbnail/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + directorToken },
+      body: JSON.stringify({ title: 'Episodio de prueba', is_tercer_tiempo: true, episode_number: 15 }),
+    });
+    assert.strictEqual(genRes.status, 201);
+    const genBody = await genRes.json();
+    assert.match(genBody.thumbnail_url, /^\/api\/public\/images\/[0-9a-f-]{36}$/i);
+    const withThumb = await (await patch({ thumbnail_url: genBody.thumbnail_url })).json();
+    assert.strictEqual(withThumb.thumbnail_url, genBody.thumbnail_url);
+    const thumbRes = await fetch(`${BASE}/api/public/social/${createdId}/thumb`);
+    assert.strictEqual(thumbRes.status, 200);
+    assert.match(thumbRes.headers.get('content-type') || '', /image\/webp/);
 
     // 7d) Publicar exige título; un borrador o un video viejo sin título se puede seguir moviendo.
     const fbUrl = `https://www.facebook.com/creacontenidos/videos/${Date.now()}/`;
