@@ -113,6 +113,7 @@ async function main() {
     newsletterSettings: { enabled: true, send_hour: 7, send_minute: 30 },
     newsletterEvents: [{ id: 1, title: 'Evento', event_date: '2026-07-10' }],
     services: [{ id: 1, name: 'Paquete', price_label: '$1', description: 'd', cta_interest: 'Otro', features: ['a'], sort_order: 0, active: true }],
+    ads: [{ id: 1, slot: 'banner', advertiser: 'ACME', message: null, link_url: null, image_url: '/api/public/images/x', starts_on: null, ends_on: null, active: true, status: 'al_aire' }],
     roleModules: { director: ['dashboard'] },
     distLog: [{ proposal_id: 3, platform: 'whatsapp', status: 'ok', published_at: '2026-07-01T10:00:00Z' }],
     distChannels: [{ channel: 'whatsapp', label: 'WhatsApp', connected: true }],
@@ -126,7 +127,7 @@ async function main() {
   for (const s of screens) {
     state.screen = s;
     if (s === 'configuracion') {
-      for (const tab of ['usuarios', 'permisos', 'integraciones', 'newsletter', 'servicios', 'cuentas-fb', 'metricas-sitio']) {
+      for (const tab of ['usuarios', 'permisos', 'integraciones', 'newsletter', 'servicios', 'publicidad', 'cuentas-fb', 'metricas-sitio']) {
         state.configTab = tab;
         render();
         assert(!appEl.innerHTML.includes('undefined'), `"undefined" en configuracion/${tab}`);

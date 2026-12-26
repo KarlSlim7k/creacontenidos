@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../../db/pool');
 const { requireAuth, requireRole } = require('../../middleware/auth');
+const { AD_STATUS } = require('../../lib/ads');
 
 const router = express.Router();
 
@@ -259,6 +260,113 @@ router.delete('/services/:id', requireAuth, requireRole('director'), async (req,
   try {
     const { rows } = await pool.query('DELETE FROM service_packages WHERE id = $1 RETURNING id', [req.params.id]);
     if (!rows[0]) return res.status(404).json({ error: 'Servicio no encontrado' });
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Espacios de publicidad del portal (banner, cintillo, logo) — solo Director ---
+// La imagen se sube antes con POST /api/admin/social/thumbnail/upload.
+// ponytail: al borrar o cambiar un anuncio su imagen se queda en generated_images;
+// si llegan a pesar, limpiarlas como cleanupOrphanLocalThumb en el módulo social.
+
+const AD_FIELDS = `id, slot, advertiser, message, link_url, image_url, active,
+  to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on, ${AD_STATUS} AS status`;
+const AD_IMAGE_RE = /^\/api\/public\/images\/[0-9a-f-]{36}$/i;
+
+function isWebUrl(value) {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+function isDate(value) {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function validateAd(body) {
+  const errors = {};
+  const text = (field, max) => {
+    const value = typeof body[field] === 'string' ? body[field].trim() : '';
+    if (value.length > max) errors[field] = `Máximo ${max} caracteres`;
+    return value || null;
+  };
+  const ad = {
+    slot: body.slot,
+    advertiser: text('advertiser', 120),
+    message: text('message', 140),
+    link_url: text('link_url', 500),
+    image_url: text('image_url', 200),
+    starts_on: text('starts_on', 10),
+    ends_on: text('ends_on', 10),
+    active: body.active === true,
+  };
+  if (!['banner', 'cintillo', 'logo'].includes(ad.slot)) errors.slot = 'Elige banner, cintillo o logo';
+  if (!ad.advertiser) errors.advertiser = 'Escribe el nombre del anunciante';
+  if (ad.slot === 'cintillo') {
+    ad.image_url = null;
+    if (!ad.message) errors.message = 'Escribe el texto del cintillo';
+  } else if (!ad.image_url || !AD_IMAGE_RE.test(ad.image_url)) {
+    errors.image_url = 'Sube la imagen del anuncio';
+  }
+  if (ad.link_url && !isWebUrl(ad.link_url)) errors.link_url = 'El enlace debe empezar con https://';
+  for (const field of ['starts_on', 'ends_on']) {
+    if (ad[field] && !isDate(ad[field])) errors[field] = 'Fecha inválida';
+  }
+  if (ad.starts_on && ad.ends_on && ad.ends_on < ad.starts_on) errors.ends_on = 'La fecha final es anterior a la inicial';
+  return Object.keys(errors).length ? { errors } : { values: Object.values(ad) };
+}
+
+router.get('/ads', requireAuth, requireRole('director'), async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(`SELECT ${AD_FIELDS} FROM ads ORDER BY id DESC`);
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/ads', requireAuth, requireRole('director'), async (req, res, next) => {
+  try {
+    const { errors, values } = validateAd(req.body || {});
+    if (errors) return res.status(400).json({ error: 'Datos inválidos', fields: errors });
+    const { rows } = await pool.query(
+      `INSERT INTO ads (slot, advertiser, message, link_url, image_url, starts_on, ends_on, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${AD_FIELDS}`,
+      values
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT: el formulario manda el anuncio completo, así una fecha o un enlace se pueden vaciar.
+router.put('/ads/:id', requireAuth, requireRole('director'), async (req, res, next) => {
+  try {
+    const { errors, values } = validateAd(req.body || {});
+    if (errors) return res.status(400).json({ error: 'Datos inválidos', fields: errors });
+    const { rows } = await pool.query(
+      `UPDATE ads SET slot = $1, advertiser = $2, message = $3, link_url = $4, image_url = $5,
+         starts_on = $6, ends_on = $7, active = $8, updated_at = now()
+       WHERE id = $9 RETURNING ${AD_FIELDS}`,
+      [...values, req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Anuncio no encontrado' });
+    res.json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/ads/:id', requireAuth, requireRole('director'), async (req, res, next) => {
+  try {
+    const { rows } = await pool.query('DELETE FROM ads WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Anuncio no encontrado' });
     res.status(204).end();
   } catch (err) {
     next(err);

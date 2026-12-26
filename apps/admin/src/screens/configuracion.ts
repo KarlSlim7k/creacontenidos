@@ -1,7 +1,7 @@
 // CREA Panel Admin — pantalla Configuración (tabs: usuarios, permisos, integraciones,
 // newsletter, servicios, cuentas FB, métricas del sitio).
-import { state, type AdminUser, type Integration, type NewsletterEvent, type Service, type FbAccount, type TrustedDevice } from '../store';
-import { esc, loadingCard, errorCard, relativeTime, roleLabels, navItemsAll, badge, dateOnly, configTabs } from '../util';
+import { state, type AdminUser, type Integration, type NewsletterEvent, type Service, type Ad, type FbAccount, type TrustedDevice } from '../store';
+import { esc, safeHttpUrl, loadingCard, errorCard, relativeTime, roleLabels, navItemsAll, badge, dateOnly, configTabs } from '../util';
 import { isPwaInstalled, isIosDevice, pushSupported } from '../pwa';
 import { icon } from '../icons';
 
@@ -205,6 +205,49 @@ export function renderConfigServicios(): string {
   </div>`;
 }
 
+const AD_SLOTS: Record<Ad['slot'], string> = { banner: 'Banner', cintillo: 'Cintillo', logo: 'Logo en pantalla' };
+const AD_STATUS: Record<Ad['status'], string> = { al_aire: 'Al aire', programado: 'Programado', terminado: 'Terminado', apagado: 'Apagado' };
+
+export function renderConfigPublicidad(): string {
+  const ads = state.data.ads;
+  if (!ads) return state.dataError ? errorCard({ message: state.dataError }) : loadingCard();
+  const open = state.form?.kind === 'ad' ? state.form : null;
+  const editing = ads.find((a) => a.id === open?.editingId);
+  const image = safeHttpUrl(state.adImage ?? editing?.image_url);
+  const errorHtml = state.formError ? `<p class="padmin-lede" role="alert" style="color:var(--danger);">${esc(state.formError)}</p>` : '';
+  const formHtml = open ? (
+    `<div class="padmin-card" style="padding:16px;margin-bottom:16px;max-width:640px;">
+      ${errorHtml}
+      <form data-action="submit-ad" class="padmin-grid2" style="gap:10px;">
+        <div class="padmin-field" style="margin:0;"><label for="ad-slot">Espacio</label><select id="ad-slot">${Object.entries(AD_SLOTS).map(([id, label]) => `<option value="${id}"${id === editing?.slot ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+        <div class="padmin-field" style="margin:0;"><label for="ad-advertiser">Anunciante</label><input id="ad-advertiser" type="text" required maxlength="120" value="${esc(editing?.advertiser)}"></div>
+        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="ad-message">Texto</label><input id="ad-message" type="text" maxlength="140" aria-describedby="ad-message-hint" value="${esc(editing?.message)}"><p id="ad-message-hint" class="padmin-t-hint" style="margin:4px 0 0;">En el cintillo es lo que se lee. En banner y logo describe la imagen para quien no puede verla.</p></div>
+        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="ad-link">Enlace al hacer clic (opcional)</label><input id="ad-link" type="url" maxlength="500" placeholder="https://…" value="${esc(editing?.link_url)}"></div>
+        <div class="padmin-field" style="margin:0;grid-column:1 / -1;"><label for="ad-file">Imagen (solo banner y logo)</label><input id="ad-file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="ad-file-hint"><p id="ad-file-hint" class="padmin-t-hint" style="margin:4px 0 0;">Banner: 1200 × 300 px. Logo: horizontal, con fondo transparente. JPG, PNG o WebP de hasta 5 MB.</p>${image ? `<img src="${esc(image)}" alt="Imagen del anuncio" style="display:block;max-width:100%;max-height:120px;object-fit:contain;margin-top:8px;">` : ''}</div>
+        <div class="padmin-field" style="margin:0;"><label for="ad-starts">Desde (opcional)</label><input id="ad-starts" type="date" value="${esc(editing?.starts_on)}"></div>
+        <div class="padmin-field" style="margin:0;"><label for="ad-ends">Hasta, inclusive (opcional)</label><input id="ad-ends" type="date" value="${esc(editing?.ends_on)}"></div>
+        <div class="padmin-field padmin-field-inline" style="margin:0;grid-column:1 / -1;"><input id="ad-active" type="checkbox" style="width:24px;height:24px;"${!editing || editing.active ? ' checked' : ''}><label for="ad-active">Encendido (sale en el sitio dentro de sus fechas)</label></div>
+        <div style="grid-column:1 / -1;display:flex;gap:8px;"><button type="submit" class="padmin-btn padmin-btn-sm">${editing ? 'Guardar cambios' : 'Crear anuncio'}</button><button type="button" class="padmin-btn-outline" data-action="close-ad-form">Cancelar</button></div>
+      </form>
+    </div>`
+  ) : '<button type="button" class="padmin-btn padmin-btn-sm" style="margin-bottom:16px;" data-action="open-new-ad">+ Nuevo anuncio</button>';
+
+  return `<p class="padmin-lede">El cintillo y el logo salen arriba en todo el portal; el banner, en la portada, las notas y los videos. Siempre llevan la palabra "Publicidad". Si hay varios al aire en un mismo espacio, se turnan. En Estudio no salen.</p>` +
+    formHtml + `<div class="padmin-card" style="max-width:780px;">
+    <div class="padmin-table-head padmin-cols-ads"><span>Anunciante</span><span>Espacio</span><span>Fechas</span><span>Estado</span><span></span></div>
+    ${ads.length ? ads.map((a) => `<div class="padmin-table-row padmin-cols-ads">
+        <span class="padmin-t-body">${esc(a.advertiser)}</span>
+        <span class="padmin-t-mute">${AD_SLOTS[a.slot]}</span>
+        <span class="padmin-t-mute">${a.starts_on || a.ends_on ? `${dateOnly(a.starts_on) || 'Ya'} a ${dateOnly(a.ends_on) || 'sin fin'}` : 'Sin límite'}</span>
+        ${badge(a.status === 'al_aire' ? 'activo' : 'inactivo', AD_STATUS[a.status])}
+        <span style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="padmin-btn-sm padmin-btn-outline" data-action="edit-ad" data-id="${a.id}">Editar</button>
+          <button type="button" class="padmin-btn-sm padmin-btn-danger-outline" data-action="delete-ad" data-id="${a.id}">Borrar</button>
+        </span>
+      </div>`).join('') : '<p class="padmin-lede" style="padding:16px;">Sin anuncios. El portal no muestra ningún espacio vacío.</p>'}
+  </div>`;
+}
+
 export function renderConfigCuentasFb(): string {
   const accounts = state.data.fbAccounts;
   if (!accounts) return state.dataError ? errorCard({ message: state.dataError }) : loadingCard();
@@ -375,7 +418,7 @@ export function renderConfiguracion(): string {
   // Un configTab heredado de otra sesión se recorta a las pestañas del rol.
   const ids = configTabs(state.user!.role, state.requiresTwoFaSetup);
   const tab = ids.includes(state.configTab) ? state.configTab : ids[0];
-  const body = tab === 'permisos' ? renderConfigPermisos() : (tab === 'integraciones' ? renderConfigIntegraciones() : (tab === 'newsletter' ? renderConfigNewsletter() : (tab === 'servicios' ? renderConfigServicios() : (tab === 'metricas-sitio' ? renderConfigMetricas() : (tab === 'cuentas-fb' ? renderConfigCuentasFb() : (tab === 'perfil' ? renderConfigPerfil() : renderConfigUsuarios()))))));
+  const body = tab === 'permisos' ? renderConfigPermisos() : (tab === 'integraciones' ? renderConfigIntegraciones() : (tab === 'newsletter' ? renderConfigNewsletter() : (tab === 'servicios' ? renderConfigServicios() : (tab === 'publicidad' ? renderConfigPublicidad() : (tab === 'metricas-sitio' ? renderConfigMetricas() : (tab === 'cuentas-fb' ? renderConfigCuentasFb() : (tab === 'perfil' ? renderConfigPerfil() : renderConfigUsuarios())))))));
   // aria-current y no role="tab": role="tab" obliga a tabpanel + aria-controls +
   // navegación con flechas, y a medias es peor que nada. Estos son botones que
   // cambian la vista, y aria-current marca cuál está activo sin prometer más.
@@ -383,7 +426,7 @@ export function renderConfiguracion(): string {
     const active = tab === id;
     return `<button type="button" class="padmin-tab${active ? ' active' : ''}"${active ? ' aria-current="true"' : ''} data-action="set-config-tab" data-tab="${id}">${label}</button>`;
   };
-  const labels: Record<string, string> = { usuarios: 'Usuarios', permisos: 'Permisos', integraciones: 'Integraciones', newsletter: 'Newsletter', servicios: 'Servicios', 'cuentas-fb': 'Cuentas FB', 'metricas-sitio': 'Métricas del sitio', perfil: state.requiresTwoFaSetup ? 'Activar 2FA' : 'Perfil' };
+  const labels: Record<string, string> = { usuarios: 'Usuarios', permisos: 'Permisos', integraciones: 'Integraciones', newsletter: 'Newsletter', servicios: 'Servicios', publicidad: 'Publicidad', 'cuentas-fb': 'Cuentas FB', 'metricas-sitio': 'Métricas del sitio', perfil: state.requiresTwoFaSetup ? 'Activar 2FA' : 'Perfil' };
   const tabs = ids.map((id) => tabBtn(id, labels[id])).join('');
   return `<div>
     <h1 class="padmin-h1">Configuración</h1>

@@ -336,6 +336,38 @@ async function main() {
     assert.strictEqual((await fetch(`${BASE}/api/commercial/leads/${lead.id}`, { method: 'DELETE', headers: auth(directorToken) })).status, 204);
     await pool.query('DELETE FROM clients WHERE id = $1', [client.id]);
 
+    // 10b. Publicidad: solo director; al sitio solo sale lo encendido y dentro de sus fechas.
+    const today = (await pool.query("SELECT to_char((now() AT TIME ZONE 'America/Mexico_City')::date, 'YYYY-MM-DD') AS d")).rows[0].d;
+    const adReq = (method, path, body, token = directorToken) => fetch(`${BASE}/api/commercial/ads${path}`, {
+      method, headers: { ...auth(token), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+    });
+    const publicAd = async (slot) => (await fetch(`${BASE}/api/public/ads/${slot}`)).json();
+    const AD = { slot: 'cintillo', advertiser: '[check] ad', message: 'Texto', link_url: 'https://example.com', starts_on: today, ends_on: today, active: true };
+    assert.strictEqual((await adReq('GET', '', undefined, comercialToken)).status, 403);
+    assert.strictEqual((await adReq('POST', '', AD, comercialToken)).status, 403);
+    for (const [bad, field] of [
+      [{ slot: 'popup' }, 'slot'], [{ advertiser: ' ' }, 'advertiser'], [{ message: '' }, 'message'],
+      [{ link_url: 'javascript:alert(1)' }, 'link_url'], [{ slot: 'banner' }, 'image_url'],
+      [{ slot: 'logo', image_url: 'https://otro.sitio/x.png' }, 'image_url'],
+      [{ starts_on: '2026-02-31' }, 'starts_on'], [{ ends_on: '2020-01-01' }, 'ends_on'],
+    ]) {
+      const res = await adReq('POST', '', { ...AD, ...bad });
+      assert.strictEqual(res.status, 400, `anuncio con ${JSON.stringify(bad)} debe dar 400`);
+      assert.ok((await res.json()).fields[field], `falta el detalle de "${field}"`);
+    }
+    assert.strictEqual(await publicAd('cintillo'), null, 'sin anuncios el espacio debe ser null');
+    const ad = await (await adReq('POST', '', AD)).json();
+    assert.strictEqual(ad.status, 'al_aire', 'la fecha de hoy cuenta como inicio y como fin');
+    assert.deepStrictEqual(await publicAd('cintillo'), { advertiser: AD.advertiser, message: 'Texto', link_url: AD.link_url, image_url: null });
+    assert.strictEqual(await publicAd('banner'), null, 'un cintillo no debe salir como banner');
+    for (const [change, status] of [
+      [{ active: false }, 'apagado'], [{ starts_on: '2999-01-01', ends_on: '' }, 'programado'], [{ starts_on: '', ends_on: '2020-01-01' }, 'terminado'],
+    ]) {
+      assert.strictEqual((await (await adReq('PUT', `/${ad.id}`, { ...AD, ...change })).json()).status, status);
+      assert.strictEqual(await publicAd('cintillo'), null, `un anuncio ${status} no debe salir en el sitio`);
+    }
+    assert.strictEqual((await adReq('DELETE', `/${ad.id}`)).status, 204);
+
     // 11. Distribución: whatsapp funciona sin credenciales y queda en la bitácora;
     // facebook sin env → 503; todo es solo-director.
     const wa = await fetch(`${BASE}/api/distribution/whatsapp`, {

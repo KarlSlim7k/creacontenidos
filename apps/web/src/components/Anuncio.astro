@@ -1,0 +1,45 @@
+---
+// Espacio de publicidad del portal, se administra en el panel (Configuración → Publicidad).
+// Sin anuncio al aire no imprime nada ni deja hueco. Las clases dicen "espacio" porque
+// los bloqueadores esconden las que dicen "ad", "banner" o "publicidad".
+import { creaApiSafe } from '../lib/api';
+
+interface Props { tipo: 'banner' | 'cintillo' | 'logo' }
+interface Ad { advertiser: string; message: string | null; link_url: string | null; image_url: string | null }
+
+const { tipo } = Astro.props;
+const ad = await creaApiSafe<Ad | null>(`/api/public/ads/${tipo}`, null);
+const Marco = ad?.link_url ? 'a' : 'span';
+const enlace = ad?.link_url ? { href: ad.link_url, target: '_blank', rel: 'sponsored noopener' } : {};
+---
+{ad && (
+  <aside class={`espacio espacio-${tipo}`} aria-label={`Publicidad de ${ad.advertiser}`}>
+    <span class="sello">Publicidad</span>
+    <Marco class="marco" {...enlace}>
+      {tipo === 'cintillo' ? ad.message : tipo === 'logo' ? (
+        <img src={ad.image_url} alt={ad.message || ad.advertiser} width="120" height="32" />
+      ) : (
+        <img src={`${ad.image_url}?w=1200`} srcset={`${ad.image_url}?w=640 640w, ${ad.image_url}?w=1200 1200w`} sizes="(max-width: 1000px) 100vw, 970px" alt={ad.message || ad.advertiser} width="1200" height="300" loading="lazy" />
+      )}
+    </Marco>
+  </aside>
+)}
+
+<style>
+  .sello { font-size: 12px; line-height: 1.3; color: var(--text-mute); }
+  img { display: block; object-fit: contain; }
+
+  .espacio-cintillo { display: flex; align-items: stretch; margin-top: 12px; border-radius: 6px; overflow: hidden; background: var(--bg-2); }
+  .espacio-cintillo .sello { display: flex; align-items: center; padding: 8px 12px; font-weight: 600; background: var(--accent); color: var(--accent-text); }
+  .espacio-cintillo .marco { display: flex; align-items: center; min-width: 0; min-height: 44px; padding: 8px 14px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+  .espacio-cintillo a { flex: 1; text-decoration: underline; text-underline-offset: 3px; }
+
+  .espacio-banner { max-width: 970px; margin: 28px auto; }
+  .espacio-banner .sello { display: block; margin-bottom: 6px; }
+  .espacio-banner .marco { display: block; }
+  .espacio-banner img { width: 100%; height: auto; aspect-ratio: 4 / 1; border-radius: 6px; background: var(--bg-2); }
+
+  .espacio-logo { display: grid; gap: 2px; justify-items: center; }
+  .espacio-logo .marco { display: block; }
+  .espacio-logo img { width: 120px; height: 32px; }
+</style>

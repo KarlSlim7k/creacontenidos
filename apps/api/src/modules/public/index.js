@@ -7,6 +7,7 @@ const { addContact, updateContact, sendEmail } = require('../../lib/resend-clien
 const { makeToken, readToken, confirmEmailHtml, confirmPage } = require('../../lib/newsletter-optin');
 const { rateLimitKey, isInternalRequest } = require('../../lib/client-ip');
 const { sendPushToRoles } = require('../../lib/push');
+const { AD_STATUS } = require('../../lib/ads');
 
 const router = express.Router();
 
@@ -313,6 +314,21 @@ router.get('/images/:id', async (req, res, next) => {
     // Inmutable: cada generación crea una fila nueva con UUID nuevo, nunca se reescribe.
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.send(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/public/ads/:slot — un anuncio al aire de ese espacio, o null. Con varios, se
+// turnan al azar en cada carga.
+router.get('/ads/:slot', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT advertiser, message, link_url, image_url FROM ads
+       WHERE slot = $1 AND ${AD_STATUS} = 'al_aire' ORDER BY random() LIMIT 1`,
+      [req.params.slot]
+    );
+    res.json(rows[0] || null);
   } catch (err) {
     next(err);
   }

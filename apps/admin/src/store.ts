@@ -112,6 +112,19 @@ export interface Service {
   active: boolean;
 }
 
+export interface Ad {
+  id: number;
+  slot: 'banner' | 'cintillo' | 'logo';
+  advertiser: string;
+  message: string | null;
+  link_url: string | null;
+  image_url: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  active: boolean;
+  status: 'al_aire' | 'programado' | 'terminado' | 'apagado';
+}
+
 export interface AdminUser {
   id: number;
   name: string;
@@ -481,6 +494,7 @@ export interface AdminData {
   newsletterSettings: NewsletterSettings | null;
   newsletterEvents: NewsletterEvent[] | null;
   services: Service[] | null;
+  ads: Ad[] | null;
   roleModules: RoleModules | null;
   leads: Lead[] | null;
   distLog: DistLogEntry[] | null;
@@ -659,10 +673,12 @@ export interface State {
    * uno exigía acordarse de limpiar sus tres campos. Solo puede haber uno abierto
    * a la vez —viven en pantallas distintas—, así que un estado basta.
    * editingId null = alta; con id = edición. */
-  form: { kind: 'user' | 'service' | 'fbAccount' | 'client' | 'social'; editingId: number | null } | null;
+  form: { kind: 'user' | 'service' | 'ad' | 'fbAccount' | 'client' | 'social'; editingId: number | null } | null;
   formError: string | null;
   socialBusy: boolean;
   socialThumbBusy: boolean;
+  // Imagen recién subida en el formulario de Publicidad, antes de guardar.
+  adImage: string | null;
   socialDraft: SocialDraft;
   /** Lo escrito al cerrar el panel sin guardar, por id de video ('new' = alta). Solo los
    *  campos cambiados: si la fila se publicó o movió entre tanto, no se pisa eso. */
@@ -720,7 +736,7 @@ export function initialData(): AdminData {
   return {
     ideas: null, proposalsByKey: {}, clients: null, topics: null, users: null, metrics: null,
     socialPosts: null, activity: null, integrations: null, pipeline: null, notifications: null,
-    newsletterSettings: null, newsletterEvents: null, services: null, roleModules: null, leads: null,
+    newsletterSettings: null, newsletterEvents: null, services: null, ads: null, roleModules: null, leads: null,
     distLog: null, distChannels: null, competitors: null, radarSources: null, radarStats: null,
     topicSummary: null, siteMetrics: null, fbAccounts: null,
     myProfile: null, editorialSettings: null, trustedDevices: null, studioMagazines: null,
@@ -766,7 +782,7 @@ export function initialState(): State {
   selectedRadarId: null,
   radarAnalysisByTopic: {}, radarAnalysisBusy: null,
   configTab: 'usuarios', showNotifications: false, notifError: false,
-  form: null, formError: null, socialBusy: false, socialThumbBusy: false,
+  form: null, formError: null, socialBusy: false, socialThumbBusy: false, adImage: null,
   socialDraft: { url: '', title: '', orientation: '', program: '', episodeNumber: '', airedAt: '', thumbnailUrl: '', thumbUrlInput: '', published: true, position: '0' },
   socialUnsaved: {},
   newsletterContent: null, newsletterBusy: false, newsletterSending: false, newsletterSaving: false,
@@ -1244,6 +1260,7 @@ export function loadScreenData(screen: Screen, extra?: number | null) {
       loadPart<NewsletterEvent[]>('events', '/api/newsletter/events', (r) => { setData({ newsletterEvents: r }); });
     }
     if (tab === 'servicios') fetchInto('/api/commercial/services', 'services');
+    if (tab === 'publicidad') fetchInto('/api/commercial/ads', 'ads');
     if (tab === 'cuentas-fb') fetchInto('/api/listening/competitors/accounts', 'fbAccounts');
     if (tab === 'metricas-sitio') fetchInto('/api/admin/site-metrics', 'siteMetrics');
     if (tab === 'perfil') {
