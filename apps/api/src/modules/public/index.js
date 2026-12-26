@@ -220,6 +220,24 @@ router.post('/leads', leadsLimiter, async (req, res, next) => {
       body: lead.name + (lead.service_interest ? ' · ' + lead.service_interest : ''),
       url: '/admin/#leads',
     });
+    // Solo texto: lo que escribe el visitante nunca llega al correo como HTML.
+    if (config.resendApiKey) {
+      sendEmail({
+        to: config.leadsEmail,
+        replyTo: lead.email,
+        subject: `Nuevo mensaje de ${lead.name.replace(/\s+/g, ' ')}`,
+        text: [
+          `Nombre: ${lead.name}`,
+          `Correo: ${lead.email}`,
+          lead.phone && `Teléfono: ${lead.phone}`,
+          lead.company && `Negocio: ${lead.company}`,
+          lead.service_interest && `Interés: ${lead.service_interest}`,
+          lead.source_page && `Página: ${lead.source_page}`,
+          `\n${lead.message}\n`,
+          `Responde a este correo para contestarle, o míralo en el panel: ${config.publicSiteUrl}/admin/#leads`,
+        ].filter(Boolean).join('\n'),
+      }).catch((err) => console.error('[leads] no se pudo enviar el aviso por correo:', err.message));
+    }
   } catch (err) {
     next(err);
   }
@@ -300,22 +318,22 @@ router.get('/images/:id', async (req, res, next) => {
   }
 });
 
+// Sin portada propia, la portada es la primera página.
+const MAGAZINE_COVER = `COALESCE('/api/public/images/' || cover_image_id, pages->0->>'imageUrl') AS cover_image_url`;
+
 // GET /api/public/magazines — revistas digitales y piezas publicadas desde CREA-Studio.
 router.get('/magazines', async (req, res, next) => {
   try {
     const { limit, offset } = pagination(req.query);
     const { rows } = await pool.query(
-      `SELECT slug, title, summary, route, format, cover_image_id, jsonb_array_length(pages) AS page_count, published_at
+      `SELECT slug, title, summary, route, format, cover_image_id, ${MAGAZINE_COVER}, jsonb_array_length(pages) AS page_count, published_at
        FROM studio_magazines
        WHERE status = 'published'
        ORDER BY published_at DESC
        LIMIT $1 OFFSET $2`,
       [limit, offset]
     );
-    res.json(rows.map((r) => ({
-      ...r,
-      cover_image_url: r.cover_image_id ? `/api/public/images/${r.cover_image_id}` : null,
-    })));
+    res.json(rows);
   } catch (err) {
     if (err && err.code === '42P01') return res.json([]);
     next(err);
@@ -326,17 +344,13 @@ router.get('/magazines', async (req, res, next) => {
 router.get('/magazines/:slug', async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT slug, title, summary, route, format, cover_image_id, pages, published_at
+      `SELECT slug, title, summary, route, format, cover_image_id, ${MAGAZINE_COVER}, pages, published_at
        FROM studio_magazines
        WHERE slug = $1 AND status = 'published'`,
       [req.params.slug]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Revista no encontrada' });
-    const row = rows[0];
-    res.json({
-      ...row,
-      cover_image_url: row.cover_image_id ? `/api/public/images/${row.cover_image_id}` : null,
-    });
+    res.json(rows[0]);
   } catch (err) {
     if (err && err.code === '42P01') return res.status(404).json({ error: 'Revista no encontrada' });
     next(err);

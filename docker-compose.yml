@@ -39,6 +39,7 @@ services:
       RESEND_FROM: ${RESEND_FROM:-Buenos días, Perote <hola@crea-contenidos.com>}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-contacto@crea-contenidos.com}
       COMUNIDAD_EMAIL: ${COMUNIDAD_EMAIL:-comunidad@crea-contenidos.com}
+      LEADS_EMAIL: ${LEADS_EMAIL:-pauta@crea-contenidos.com}
       NOUS_PORTAL_API_KEY: ${NOUS_PORTAL_API_KEY:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}

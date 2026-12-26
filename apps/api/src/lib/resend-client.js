@@ -3,11 +3,9 @@
 // bajas y unsubscribe los maneja Resend, no reinventamos esa parte).
 const config = require('../config');
 
-const RESEND_BASE = 'https://api.resend.com';
-
 async function resendFetch(path, opts) {
   opts = opts || {};
-  const res = await fetch(`${RESEND_BASE}${path}`, {
+  const res = await fetch(`${config.resendBaseUrl}${path}`, {
     method: opts.method || 'GET',
     headers: {
       Authorization: `Bearer ${config.resendApiKey}`,
@@ -44,11 +42,11 @@ async function removeContact(email) {
   });
 }
 
-// Correo transaccional (confirmación de doble opt-in). Mismo remitente que el broadcast.
-async function sendEmail({ to, subject, html, text }) {
+// Correo transaccional (confirmación de doble opt-in, aviso de lead). Mismo remitente que el broadcast.
+async function sendEmail({ to, subject, html, text, replyTo }) {
   return resendFetch('/emails', {
     method: 'POST',
-    body: { from: config.resendFrom, to, subject, html, text },
+    body: { from: config.resendFrom, to, subject, html, text, reply_to: replyTo },
   });
 }
 

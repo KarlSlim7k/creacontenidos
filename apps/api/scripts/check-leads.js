@@ -5,9 +5,11 @@
 // POST válido → 201 + fila en leads; inválidos (sin email, email malformado,
 // message vacío, campos gigantes) → 400 con detalle por campo; honeypot lleno →
 // 201 idéntico al éxito y CERO filas nuevas; ráfaga → 429 (límite estricto 5/15min).
+// El aviso por correo va a un Resend de mentira en :3997: nunca sale un correo real.
 // El límite es en memoria por proceso: el server se reinicia entre la fase
 // funcional y la fase de ráfaga para no contaminar los conteos.
 const assert = require('node:assert');
+const http = require('node:http');
 const { runMigrate, createPool, startApi, stopApi, waitForHealth, sleep } = require('./lib/check-helpers');
 
 const PORT = Number(process.env.CHECK_PORT) || 3998;
@@ -31,8 +33,16 @@ function postLead(body, headers = {}) {
   });
 }
 
+// Responde 500 a propósito: si Resend falla, el visitante igual recibe su 201.
+const emails = [];
+const resend = http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', () => { emails.push(JSON.parse(raw)); res.writeHead(500).end('{}'); });
+});
+
 function startServer() {
-  return startApi({ port: PORT });
+  return startApi({ port: PORT, env: { RESEND_API_KEY: 'check', RESEND_BASE_URL: 'http://127.0.0.1:3997', LEADS_EMAIL: 'avisos@example.com' } });
 }
 
 async function main() {
@@ -40,6 +50,7 @@ async function main() {
   runMigrate();
   runMigrate();
 
+  await new Promise((resolve) => resend.listen(3997, '127.0.0.1', resolve));
   const pool = createPool();
   const leadCount = async () =>
     (await pool.query('SELECT count(*)::int AS n FROM leads')).rows[0].n;
@@ -78,6 +89,14 @@ async function main() {
       'SELECT name, email, phone, company, service_interest, message, source_page FROM leads ORDER BY id DESC LIMIT 1'
     );
     assert.deepStrictEqual(row, VALID, 'la fila insertada no coincide con el payload');
+
+    // El aviso sale después de responder. Los inválidos de arriba no mandan nada.
+    for (let i = 0; i < 20 && !emails.length; i++) await sleep(100);
+    assert.strictEqual(emails.length, 1, `esperaba 1 aviso por correo, salieron ${emails.length}`);
+    assert.strictEqual(emails[0].to, 'avisos@example.com');
+    assert.strictEqual(emails[0].reply_to, VALID.email, 'al responder el aviso debe contestarse al visitante');
+    assert.strictEqual(emails[0].html, undefined, 'el aviso va solo como texto');
+    for (const value of Object.values(VALID)) assert.ok(emails[0].text.includes(value), `al aviso le falta "${value}"`);
   } finally {
     await stopApi(server);
   }
@@ -101,6 +120,8 @@ async function main() {
     assert.strictEqual(res.status, 201, 'honeypot: la respuesta debe ser idéntica al éxito');
     assert.deepStrictEqual(await res.json(), { ok: true });
     assert.strictEqual(await leadCount(), afterNoPhone, 'el honeypot insertó fila');
+    await sleep(300);
+    assert.strictEqual(emails.length, 2, 'el honeypot mandó un aviso por correo');
 
     // 4. Ráfaga: rota CF-Connecting-IP como haría un atacante directo. Al no venir
     // desde un proxy Cloudflare real, la cabecera se ignora y el límite sigue aplicando.
@@ -114,9 +135,10 @@ async function main() {
     await stopApi(server);
     await pool.query("DELETE FROM leads WHERE email = 'lead@example.com'"); // limpia filas del check
     await pool.end();
+    resend.close();
   }
 
-  console.log('OK: POST /api/public/leads verificado (validación 400 por campo, 201+fila, honeypot silencioso, 429 estricto).');
+  console.log('OK: POST /api/public/leads verificado (validación 400 por campo, 201+fila, aviso por correo, honeypot silencioso, 429 estricto).');
 }
 
 main().catch((err) => {
