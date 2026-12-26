@@ -75,10 +75,8 @@ async function main() {
     assert.ok(byAuthor.length >= 1);
     assert.ok(byAuthor.every((a) => a.author_name === 'Ana Torres'));
 
-    // 5b. Métricas del sitio (estudio/*.html) y lista de autores publicados (comunidad.html).
-    let { status: s5b, body: metrics } = await getJson(`${BASE}/api/public/site-metrics`);
-    assert.strictEqual(s5b, 200);
-    assert.ok(metrics.monthly_reach_label && Number.isInteger(metrics.municipalities_count));
+    // 5b. Las métricas del sitio no son públicas; lista de autores publicados (comunidad.html).
+    assert.strictEqual((await fetch(`${BASE}/api/public/site-metrics`)).status, 404);
 
     let { status: s5c, body: authors } = await getJson(`${BASE}/api/public/authors`);
     assert.strictEqual(s5c, 200);

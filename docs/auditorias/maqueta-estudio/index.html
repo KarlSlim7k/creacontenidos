@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Maqueta · Portada de Estudio CREA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Colores: los de body.theme-estudio en tokens.css. Solo --field es nuevo (borde de campos, 3.99:1). */
+:root {
+  --bg: #121A15; --bg-2: #1B2620; --text: #F2EFE6; --mute: #A9B3AA; --line: #33433A;
+  --accent: #E89A3C; --accent-text: #3A2811; --brand: #7CB084; --brand-bg: #1C2E20; --field: #73857A;
+  --display: 'Roboto Slab', Georgia, serif; --body: 'Inter', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+img { display: block; max-width: 100%; height: auto; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3 { font-family: var(--display); font-weight: 500; line-height: 1.2; text-wrap: balance; }
+h2 { font-size: clamp(26px, 3vw, 34px); }
+a { color: inherit; text-underline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+.mute { color: var(--mute); }
+.link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-text); font: 600 16px/1 var(--body); text-decoration: none; cursor: pointer; }
+.btn:hover { background: #F0A951; }
+.skip { position: absolute; left: 8px; top: -100px; z-index: 5; background: var(--accent); color: var(--accent-text); padding: 12px 16px; border-radius: 6px; }
+.skip:focus { top: 8px; }
+
+/* Solo de la maqueta: no se publica. */
+.nota-maqueta { background: #F2EFE6; color: #1F2A22; font-size: 14px; line-height: 1.45; padding: 8px 0; }
+.falta { display: inline-block; border: 1px dashed var(--accent); border-radius: 4px; padding: 2px 8px; color: var(--accent); font-size: 14px; line-height: 1.5; }
+
+/* Encabezado */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font: 500 18px/1 var(--display); }
+.brand span { background: #fff; border-radius: 6px; padding: 4px 10px; }
+.brand img { height: 32px; width: auto; }
+.top nav { display: none; gap: 28px; margin-left: auto; align-items: center; font-size: 15px; }
+.top nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--mute); }
+.top nav a:hover { color: var(--text); }
+.acts { display: flex; align-items: center; gap: 8px; }
+.top .btn { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.burger { width: 44px; height: 44px; border: 0; background: none; color: var(--text); display: grid; place-items: center; }
+
+/* Portada */
+.hero { padding-block: 28px 48px; display: grid; gap: 28px; }
+.hero h1 { font-size: clamp(32px, 4vw, 48px); line-height: 1.14; margin-bottom: 16px; }
+.hero .lead { font-size: 17px; color: var(--mute); max-width: 46ch; margin-bottom: 24px; }
+.ctas { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+.shot { position: relative; }
+.shot img { width: 100%; border-radius: 8px 8px 0 0; }
+/* Marca el lugar real del patrocinador en el cuadro (977,18 a 1265,100 de 1280x720). */
+.spot { position: absolute; left: 75.4%; top: 1.1%; width: 24.2%; height: 14.2%; border: 3px solid var(--accent); border-radius: 4px; }
+/* Cintillo: el mismo recurso que el programa usa en pantalla. */
+.cintillo { display: flex; background: #0F1712; border: 1px solid var(--line); border-top: 0; border-bottom: 3px solid var(--accent); border-radius: 0 0 8px 8px; overflow: hidden; }
+.cintillo b { flex: none; display: flex; align-items: center; background: var(--accent); color: var(--accent-text); padding: 12px 16px; font: 700 15px/1.25 var(--display); }
+.cintillo p { padding: 12px 16px; font-size: 15px; line-height: 1.45; }
+.cintillo p span { display: block; color: var(--mute); font-size: 14px; }
+
+section { padding: 44px 0; border-top: 1px solid var(--line); }
+
+/* Servicios: el primero manda; los demás van en renglones */
+.serv { margin-top: 24px; }
+.serv > li { padding: 20px 0 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.serv > li:first-child { border-top: 0; padding-top: 0; }
+.serv h3 { font-size: 21px; }
+.serv > li:first-child h3 { font-size: clamp(24px, 2.6vw, 30px); }
+.serv > li:first-child p { font-size: 17px; }
+.serv p { max-width: 58ch; }
+
+/* Trabajo real */
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; margin-bottom: 24px; }
+.work { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 16px; }
+.work .main { grid-column: 1 / -1; }
+.work a { text-decoration: none; display: block; }
+.work a:hover h3 { text-decoration: underline; }
+.work img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; margin-bottom: 12px; }
+.work h3 { font-size: 18px; }
+.work .main h3 { font-size: 24px; }
+.work p { font-size: 15px; color: var(--mute); }
+
+/* Tercer Tiempo: franja corta; los formatos viven en /estudio/tercer-tiempo */
+.tt { background: var(--brand-bg); }
+.tt-in { display: grid; gap: 20px; }
+.tt-logo { width: 132px; }
+.tt h2 { margin-bottom: 8px; }
+.tt p { color: #B7C2B8; max-width: 56ch; }
+
+/* Formulario */
+.contact { display: grid; gap: 32px; }
+.contact h2 { margin-bottom: 12px; }
+.contact ul { margin-top: 20px; display: grid; gap: 12px; }
+form { display: grid; gap: 20px; }
+.two { display: grid; gap: 20px; }
+label, legend { display: block; font-size: 15px; font-weight: 500; margin-bottom: 6px; padding: 0; }
+label small { font-size: 14px; font-weight: 400; color: var(--mute); }
+input[type=text], input[type=email], input[type=tel], textarea { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--field); border-radius: 6px; background: var(--bg-2); color: var(--text); font: 400 16px/1.4 var(--body); }
+textarea { min-height: 120px; resize: vertical; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opts label { margin: 0; font-weight: 400; }
+.opts input { position: absolute; opacity: 0; }
+.opts span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--field); border-radius: 6px; cursor: pointer; }
+.opts input:checked + span { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 500; }
+.opts input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+footer { border-top: 1px solid var(--line); padding: 24px 0 40px; font-size: 15px; color: var(--mute); }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; }
+footer ul { display: flex; flex-wrap: wrap; gap: 0 24px; }
+footer li a { display: inline-flex; align-items: center; min-height: 44px; }
+
+@media (min-width: 640px) {
+  .two { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 768px) { .wrap { padding: 0 32px; } }
+@media (min-width: 960px) {
+  .top nav { display: flex; }
+  .burger { display: none; }
+  .hero { grid-template-columns: 5fr 7fr; gap: 48px; align-items: center; padding-block: 56px 72px; }
+  section { padding: 72px 0; }
+  .serv { margin-top: 32px; }
+  .serv > li { grid-template-columns: 4fr 6fr 2fr; column-gap: 48px; padding: 28px 0; }
+  .serv > li:first-child { padding-top: 28px; border-top: 1px solid var(--line); }
+  .serv h3 { grid-row: 1 / span 2; }
+  .serv p { grid-column: 2; }
+  .serv > li > .go { grid-column: 3; grid-row: 1 / span 2; align-self: start; justify-self: end; margin-top: -8px; }
+  .work { grid-template-columns: 2fr 1fr; grid-template-rows: auto auto; gap: 28px 32px; }
+  .work .main { grid-column: 1; grid-row: 1 / span 2; }
+  .tt { padding: 48px 0; }
+  .tt-in { grid-template-columns: auto 1fr auto; gap: 40px; align-items: center; }
+  .tt-logo { width: 168px; }
+  .contact { grid-template-columns: 5fr 7fr; gap: 64px; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<div class="nota-maqueta"><div class="wrap">Maqueta estática para revisión. Lo que está en recuadro punteado falta y no se publica así. El formulario no envía nada.</div></div>
+
+<header class="wrap top">
+  <a class="brand" href="#"><span><img src="logo-crea.webp" alt="CREA Contenidos" width="55" height="32"></span>Estudio</a>
+  <nav aria-label="Estudio">
+    <a href="#servicios">Servicios</a>
+    <a href="#tercer-tiempo">Tercer Tiempo</a>
+    <a href="#trabajo">Producciones</a>
+    <a href="https://crea-contenidos.com/">Portal de noticias</a>
+  </nav>
+  <div class="acts">
+    <a class="btn" href="#escribenos">Escríbenos</a>
+    <button class="burger" type="button" aria-label="Abrir menú"><svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M0 1h22M0 8h22M0 15h22"/></svg></button>
+  </div>
+</header>
+
+<main id="contenido" tabindex="-1">
+  <div class="wrap hero">
+    <div>
+      <h1>Tu campaña, hecha y transmitida desde Perote</h1>
+      <p class="lead">Somos la casa productora de Tercer Tiempo y Los Cuentos de Wensis. Planeamos la campaña de tu negocio, grabamos el video y lo llevamos a nuestros programas y al portal.</p>
+      <div class="ctas">
+        <a class="btn" href="#escribenos">Escríbenos</a>
+        <a class="link" href="#trabajo">Ver producciones</a>
+      </div>
+    </div>
+    <figure>
+      <div class="shot">
+        <img src="tercer-tiempo-75.webp" width="1280" height="720" alt="Foro de Tercer Tiempo: tres conductores con micrófono en la mesa del programa y el logo de Picatrend arriba a la derecha de la pantalla.">
+        <span class="spot" aria-hidden="true"></span>
+      </div>
+      <figcaption class="cintillo">
+        <b>En pantalla</b>
+        <p>Picatrend, en el lugar que puede ocupar tu marca
+          <span>Tercer Tiempo, episodio 75, 6 de noviembre de 2026</span></p>
+      </figcaption>
+    </figure>
+  </div>
+
+  <section id="servicios" aria-labelledby="h-serv">
+    <div class="wrap">
+      <h2 id="h-serv">Qué hacemos por tu negocio</h2>
+      <ul class="serv">
+        <li>
+          <h3>Campañas y patrocinios digitales</h3>
+          <p class="mute">Definimos qué decir, producimos el video o la nota y lo publicamos en nuestros programas y en el portal.</p>
+          <p><span class="falta">Falta: una campaña real que podamos enseñar</span></p>
+          <a class="link go" href="#escribenos">Cotizar campaña</a>
+        </li>
+        <li>
+          <h3>Producción audiovisual</h3>
+          <p class="mute">Grabamos tu anuncio o tu programa completo, con foro, cámaras y gráficos en pantalla.</p>
+          <p>Ejemplo: <a href="https://crea-contenidos.com/producciones/video/1845">Los Cuentos de Wensis, episodio 1</a></p>
+          <a class="link go" href="#escribenos">Cotizar video</a>
+        </li>
+        <li>
+          <h3>Patrocinio de programas</h3>
+          <p class="mute">Tu marca en pantalla y mencionada durante la transmisión de Tercer Tiempo.</p>
+          <p>Ejemplo: <a href="https://crea-contenidos.com/producciones/video/1813">Picatrend en el episodio 75</a></p>
+          <a class="link go" href="#escribenos">Cotizar patrocinio</a>
+        </li>
+        <li>
+          <h3>Publicidad en el sitio</h3>
+          <p class="mute">Notas patrocinadas en crea-contenidos.com, siempre señaladas como patrocinadas.</p>
+          <p><span class="falta">Falta: qué espacios de anuncio habrá y la primera nota</span></p>
+          <a class="link go" href="#escribenos">Cotizar publicidad</a>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="trabajo" aria-labelledby="h-work">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="h-work">Lo que ya producimos</h2>
+        <a class="link" href="https://crea-contenidos.com/producciones">Ver todas las producciones</a>
+      </div>
+      <div class="work">
+        <a class="main" href="https://crea-contenidos.com/producciones/video/1208">
+          <img src="final-campeones.webp" width="1280" height="720" loading="lazy" alt="">
+          <h3>Final de Campeón de Campeones</h3>
+          <p>Transmisión especial, 25 de septiembre de 2026</p>
+        </a>
+        <a href="https://crea-contenidos.com/producciones/video/1845">
+          <img src="wensis-1.webp" width="896" height="504" loading="lazy" alt="">
+          <h3>Los Cuentos de Wensis</h3>
+          <p>Episodio 1</p>
+        </a>
+        <a href="https://crea-contenidos.com/producciones/video/1833">
+          <img src="tercer-tiempo-83.webp" width="960" height="540" loading="lazy" alt="">
+          <h3>Tercer Tiempo, episodio 83</h3>
+          <p>Con quiniela del público, 4 de diciembre de 2026</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="tercer-tiempo" class="tt" aria-labelledby="h-tt">
+    <div class="wrap tt-in">
+      <img class="tt-logo" src="logo-tercer-tiempo.webp" width="362" height="280" alt="" loading="lazy">
+      <div>
+        <h2 id="h-tt">Patrocina Tercer Tiempo</h2>
+        <p>Deportes de las ligas locales, en vivo por YouTube y Facebook los lunes y viernes a las 8:00 pm, hora del centro de México.</p>
+      </div>
+      <a class="link" href="#">Ver formatos de patrocinio</a>
+    </div>
+  </section>
+
+  <section id="escribenos" aria-labelledby="h-form">
+    <div class="wrap contact">
+      <div>
+        <h2 id="h-form">Escríbenos</h2>
+        <p class="mute">Cuéntanos de tu negocio. Tu mensaje llega directo al equipo comercial, que te contesta por correo o teléfono.</p>
+        <ul>
+          <li><span class="falta">Falta: en cuánto tiempo respondemos</span></li>
+          <li>También por correo: <a href="mailto:estudio@crea-contenidos.com">estudio@crea-contenidos.com</a></li>
+        </ul>
+      </div>
+      <form onsubmit="return false">
+        <div class="two">
+          <div><label for="n">Nombre</label><input id="n" type="text" autocomplete="name" required></div>
+          <div><label for="t">Teléfono <small>(opcional)</small></label><input id="t" type="tel" autocomplete="tel" inputmode="tel"></div>
+        </div>
+        <div><label for="e">Correo</label><input id="e" type="email" autocomplete="email" required></div>
+        <fieldset>
+          <legend>¿Qué te interesa?</legend>
+          <div class="opts">
+            <label><input type="radio" name="i"><span>Campaña digital</span></label>
+            <label><input type="radio" name="i"><span>Video</span></label>
+            <label><input type="radio" name="i"><span>Patrocinar un programa</span></label>
+            <label><input type="radio" name="i"><span>Publicidad en el sitio</span></label>
+            <label><input type="radio" name="i" checked><span>Aún no sé</span></label>
+          </div>
+        </fieldset>
+        <div><label for="m">¿Qué negocio tienes y qué necesitas?</label><textarea id="m" required></textarea></div>
+        <p class="mute" style="font-size:14px">Al enviar aceptas el <a href="https://crea-contenidos.com/privacidad">aviso de privacidad</a>.</p>
+        <div><button class="btn" type="button">Enviar mensaje</button></div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Estudio CREA, Perote, Veracruz</p>
+    <ul>
+      <li><a href="https://www.youtube.com/@CreaContenidos2022">YouTube</a></li>
+      <li><a href="https://www.facebook.com/profile.php?id=100079776720617">Facebook</a></li>
+      <li><a href="#">Media kit</a></li>
+      <li><a href="https://crea-contenidos.com/privacidad">Aviso de privacidad</a></li>
+      <li><a href="https://crea-contenidos.com/terminos">Términos de uso</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

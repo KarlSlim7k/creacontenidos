@@ -372,7 +372,7 @@ async function main() {
     assert.strictEqual((await fetch(`${BASE}/api/listening/competitors/${cpost.id}`, { method: 'DELETE', headers: auth(colaboradorToken) })).status, 403);
     assert.strictEqual((await fetch(`${BASE}/api/listening/competitors/${cpost.id}`, { method: 'DELETE', headers: auth(directorToken) })).status, 204);
 
-    // 13. Métricas del sitio (Configuración → Métricas del sitio → estudio/*.html): solo director, PATCH parcial con COALESCE.
+    // 13. Métricas del sitio (Configuración → Métricas del sitio): solo director, PATCH parcial con COALESCE.
     assert.strictEqual((await fetch(`${BASE}/api/admin/site-metrics`, { headers: auth(produccionToken) })).status, 403);
     const metricsBefore = await (await fetch(`${BASE}/api/admin/site-metrics`, { headers: auth(directorToken) })).json();
     const metricsAfter = await (await fetch(`${BASE}/api/admin/site-metrics`, {
@@ -381,8 +381,8 @@ async function main() {
     })).json();
     assert.strictEqual(metricsAfter.monthly_reach_label, '[check] 99K');
     assert.strictEqual(metricsAfter.municipalities_count, metricsBefore.municipalities_count, 'PATCH parcial no debe tocar los campos no enviados');
-    const publicMetrics = await (await fetch(`${BASE}/api/public/site-metrics`)).json();
-    assert.strictEqual(publicMetrics.monthly_reach_label, '[check] 99K', 'el cambio debe verse de inmediato en el endpoint público');
+    const metricsSaved = await (await fetch(`${BASE}/api/admin/site-metrics`, { headers: auth(directorToken) })).json();
+    assert.strictEqual(metricsSaved.monthly_reach_label, '[check] 99K', 'el cambio debe persistir y leerse de vuelta');
     await pool.query('UPDATE site_metrics SET monthly_reach_label = $1 WHERE id = 1', [metricsBefore.monthly_reach_label]);
 
     // 14. Eliminar una nota publicada: solo director. published_content referencia

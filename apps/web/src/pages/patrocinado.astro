@@ -18,7 +18,7 @@ const articles = data.slice(0, PER_PAGE);
   <main class="container" style="padding-top:32px;padding-bottom:40px;">
     <div class="eyebrow" style="margin-bottom:8px;">ALIADOS DE CREA</div>
     <h1 style="font-size:clamp(26px,6vw,32px);line-height:1.2;margin:0 0 10px;text-wrap:balance;">Contenido patrocinado</h1>
-    <p class="card-dek" style="margin:0 0 26px;max-width:560px;">Notas producidas en colaboración con negocios del corredor Perote &middot; Xalapa &middot; Puebla. <a href="/estudio/servicios" style="color:var(--accent-text);text-decoration:underline;">&iquest;Quieres anunciar tu negocio?</a></p>
+    <p class="card-dek" style="margin:0 0 26px;max-width:560px;">Notas producidas en colaboración con negocios del corredor Perote &middot; Xalapa &middot; Puebla. <a href="/estudio" style="color:var(--accent-text);text-decoration:underline;">&iquest;Quieres anunciar tu negocio?</a></p>
 
     {failed ? (
       <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} />
@@ -28,7 +28,7 @@ const articles = data.slice(0, PER_PAGE);
       <EmptyState
         title="Aún no hay contenido patrocinado"
         body="Cuando publiquemos una colaboración con alguna marca la vas a encontrar aquí."
-        cta={{ href: '/estudio/servicios', label: 'Conoce cómo patrocinar' }}
+        cta={{ href: '/estudio', label: 'Conoce cómo patrocinar' }}
       />
     ) : (
       <>

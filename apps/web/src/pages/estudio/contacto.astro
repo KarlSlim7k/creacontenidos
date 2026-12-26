@@ -3,17 +3,17 @@ import EstudioLayout from '../../layouts/EstudioLayout.astro';
 import LeadForm from '../../components/LeadForm.astro';
 
 const interes = Astro.url.searchParams.get('interes') || undefined;
-const CHIP_OPTIONS = ['Patrocinio de sección', 'Branded content', 'Tercer Tiempo', 'Publicidad display', 'Otro'];
+const CHIP_OPTIONS = ['Patrocinio de sección', 'Branded content', 'Tercer Tiempo', 'Publicidad display', 'Media kit', 'Otro'];
 ---
 <EstudioLayout
   title="Contacto comercial"
-  description="Contacto comercial del Estudio CREA. Cuéntanos qué necesita tu marca y el equipo te responde en menos de 48 horas."
+  description="Contacto comercial del Estudio CREA. Cuéntanos qué necesita tu marca y el equipo comercial te responde."
   active="contacto"
 >
   <main class="container" style="padding-top:30px;padding-bottom:30px;">
     <div class="eyebrow" style="margin-bottom:10px;">CONTACTO COMERCIAL</div>
     <h1 style="font-size:30px;margin:0 0 8px;">Hablemos de tu marca</h1>
-    <p class="card-dek" style="margin:0 0 28px;max-width:480px;">Cuéntanos qué necesitas y un miembro del equipo comercial te responde en menos de 48 horas.</p>
+    <p class="card-dek" style="margin:0 0 28px;max-width:480px;">Cuéntanos qué necesitas y un miembro del equipo comercial te responde.</p>
 
     <div class="grid grid-2" style="gap:36px;">
       <LeadForm variant="estudio-contacto" chipOptions={CHIP_OPTIONS} initialInterest={interes} />
@@ -22,7 +22,7 @@ const CHIP_OPTIONS = ['Patrocinio de sección', 'Branded content', 'Tercer Tiemp
           <div class="eyebrow" style="color:var(--text-mute);margin-bottom:14px;">CONTACTO DIRECTO</div>
           <p style="font-size:15px;margin:0 0 4px;">Comercial: <a href="mailto:estudio@crea-contenidos.com" style="display:inline-block;padding:2px 0;color:inherit;text-decoration:underline;">estudio@crea-contenidos.com</a></p>
           <p style="font-size:15px;margin:0 0 8px;">General: <a href="mailto:contacto@crea-contenidos.com" style="display:inline-block;padding:2px 0;color:inherit;text-decoration:underline;">contacto@crea-contenidos.com</a></p>
-          <p style="font-size:13px;color:var(--text-mute);margin:0;">Perote, Veracruz &middot; respuesta en menos de 48 horas</p>
+          <p style="font-size:13px;color:var(--text-mute);margin:0;">Perote, Veracruz</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
           <a href="/estudio/media-kit" style="font-size:15px;padding:2px 0;color:var(--brand);text-decoration:underline;">Ver media kit</a>

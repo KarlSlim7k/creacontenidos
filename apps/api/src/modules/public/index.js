@@ -114,22 +114,6 @@ router.get('/services', async (req, res, next) => {
   }
 });
 
-// GET /api/public/site-metrics — estadísticas de audiencia (estudio/*.html), editables
-// en el panel admin (Configuración → Métricas del sitio). Fila única.
-router.get('/site-metrics', async (req, res, next) => {
-  try {
-    const { rows } = await pool.query(
-      `SELECT monthly_reach_label, municipalities_count, tercer_tiempo_listeners_label,
-              audience_age_18_24_pct, audience_age_25_44_pct, audience_age_45_plus_pct,
-              updated_at
-       FROM site_metrics WHERE id = 1`
-    );
-    res.json(rows[0]);
-  } catch (err) {
-    next(err);
-  }
-});
-
 // GET /api/public/authors — autores con al menos una nota publicada, derivado de
 // content_proposals (comunidad.html → "Colaboradores activos"). Sin tabla propia.
 router.get('/authors', async (req, res, next) => {
