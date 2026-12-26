@@ -243,6 +243,11 @@ function detectNetwork(url) {
 // aired_at sale como texto: un DATE convertido a Date se corre un día según la zona horaria.
 const POST_FIELDS = "id, network, external_url, title, author_name, thumbnail_url, is_published, position, orientation, program, episode_number, to_char(aired_at, 'YYYY-MM-DD') AS aired_at, created_at, updated_at, fetched_at";
 const PROGRAMS = ['tercer_tiempo', 'wensis', 'especiales', 'cuentame'];
+// Se leen en orden, desde el episodio 1; el resto, lo más nuevo primero.
+const SERIES = ['wensis', 'cuentame'];
+// URL de cada programa en el sitio (mismos slugs que apps/web/src/lib/programas.ts).
+const PROGRAM_SLUGS = { tercer_tiempo: 'tercer-tiempo', wensis: 'cuentos-de-wensis', especiales: 'especiales', cuentame: 'cuentame-de-perote', none: 'mas-videos' };
+const AIRED_ORDER = 'COALESCE(social_posts.aired_at, social_posts.created_at::date)';
 const ORIENTATIONS = ['vertical', 'horizontal'];
 const LOCAL_IMAGE_RE = /^\/api\/public\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -330,7 +335,11 @@ function isThumbUrl(url) {
   } catch (_) { return false; }
 }
 
-async function downloadThumb(url) {
+const toThumb = (image) => image.resize({ width: 640, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+// Vista previa al compartir: 1200x630 en JPEG, que es lo que leen WhatsApp y las redes.
+const toShareImage = (image) => image.resize(1200, 630, { fit: 'cover' }).jpeg({ quality: 82 }).toBuffer();
+
+async function downloadThumb(url, encode = toThumb) {
   const signal = AbortSignal.timeout(8000); // total, redirecciones incluidas
   for (let hop = 0; hop <= 3; hop += 1) {
     if (!isThumbUrl(url)) throw new Error('Host de miniatura no permitido');
@@ -351,21 +360,22 @@ async function downloadThumb(url) {
     const image = sharp(Buffer.concat(chunks), { limitInputPixels: 25e6 });
     const { format } = await image.metadata();
     if (!['jpeg', 'png', 'webp', 'gif', 'heif'].includes(format)) throw new Error('La miniatura no es una imagen raster');
-    return image.resize({ width: 640, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+    return encode(image);
   }
   throw new Error('Demasiadas redirecciones');
 }
 
 // Guarda la promesa, así las peticiones simultáneas comparten la descarga.
 // ponytail: en memoria y por instancia, como la caché de oEmbed.
-function cachedThumb(url) {
-  let hit = thumbCache.get(url);
+function cachedThumb(url, encode = toThumb) {
+  const key = encode === toThumb ? url : 'og ' + url;
+  let hit = thumbCache.get(key);
   if (!hit || hit.until < Date.now()) {
     hit = { until: Date.now() + THUMB_TTL_MS };
     const entry = hit;
-    entry.image = downloadThumb(url).catch(() => { entry.until = Date.now() + THUMB_FAIL_TTL_MS; return null; });
-    thumbCache.delete(url);
-    thumbCache.set(url, entry);
+    entry.image = downloadThumb(url, encode).catch(() => { entry.until = Date.now() + THUMB_FAIL_TTL_MS; return null; });
+    thumbCache.delete(key);
+    thumbCache.set(key, entry);
     if (thumbCache.size > THUMB_CACHE_MAX) thumbCache.delete(thumbCache.keys().next().value);
   }
   return hit.image;
@@ -397,6 +407,13 @@ function refreshMeta(id, post) {
 // Una URL (perfil de Facebook, etc.) no es un nombre de autor.
 const publicAuthor = (name) => (/^\s*(https?:\/\/|www\.)|\.(com|watch)\//i.test(name || '') ? null : name);
 
+// Lo que sale al público: sin enlaces de Drive ni autores que en realidad son una URL.
+const publicPost = (row) => ({
+  ...row,
+  external_url: row.network === 'drive' ? '' : row.external_url,
+  author_name: publicAuthor(row.author_name),
+});
+
 // --- público ---
 
 // GET /api/public/social?network=tiktok&tercer_tiempo=1&limit=12&offset=0
@@ -412,11 +429,15 @@ router.get('/public/social', socialPublicLimiter, async (req, res, next) => {
     let where = "is_published = true";
     if (network) { params.push(network); where += ` AND network = $${params.length}`; }
     if (req.query.tercer_tiempo === '1') where += " AND program = 'tercer_tiempo'";
+    const program = typeof req.query.program === 'string' ? req.query.program : '';
+    if (program === 'none') where += ' AND program IS NULL';
+    else if (program) { params.push(program); where += ` AND program = $${params.length}`; }
+    const order = SERIES.includes(program) ? `episode_number ASC NULLS LAST, ${AIRED_ORDER} ASC` : `${AIRED_ORDER} DESC`;
     params.push(limit, offset);
     const { rows } = await pool.query(
       `SELECT ${POST_FIELDS} FROM social_posts
        WHERE ${where}
-       ORDER BY position ASC, COALESCE(social_posts.aired_at, social_posts.created_at::date) DESC, created_at DESC, id DESC
+       ORDER BY position ASC, ${order}, created_at DESC, id DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
@@ -425,11 +446,32 @@ router.get('/public/social', socialPublicLimiter, async (req, res, next) => {
     for (const row of rows) {
       if (row.network === 'youtube' && !row.title && isStale(row)) refreshMeta(row.id, row);
     }
-    res.json(rows.map((row) => ({
-      ...row,
-      external_url: row.network === 'drive' ? '' : row.external_url,
-      author_name: publicAuthor(row.author_name),
-    })));
+    res.json(rows.map(publicPost));
+  } catch (err) { next(err); }
+});
+
+// GET /api/public/social/:id — la página de un video, con el anterior y el siguiente de su programa.
+router.get('/public/social/:id', socialPublicLimiter, async (req, res, next) => {
+  try {
+    const notFound = () => res.status(404).json({ error: 'Post no encontrado' });
+    if (!/^\d{1,9}$/.test(req.params.id)) return notFound();
+    const { rows } = await pool.query(`SELECT ${POST_FIELDS} FROM social_posts WHERE id = $1 AND is_published = true`, [req.params.id]);
+    const post = rows[0];
+    if (!post) return notFound();
+    let prev = null;
+    let next_ = null;
+    if (post.program) {
+      // ponytail: trae el programa entero para hallar los vecinos; con miles de videos, LAG/LEAD.
+      const order = SERIES.includes(post.program) ? `episode_number ASC NULLS LAST, ${AIRED_ORDER}` : AIRED_ORDER;
+      const { rows: all } = await pool.query(
+        `SELECT ${POST_FIELDS} FROM social_posts WHERE is_published = true AND program = $1 ORDER BY ${order}, created_at, id`,
+        [post.program]
+      );
+      const i = all.findIndex((row) => row.id === post.id);
+      if (i > 0) prev = publicPost(all[i - 1]);
+      if (i >= 0 && all[i + 1]) next_ = publicPost(all[i + 1]);
+    }
+    res.json({ ...publicPost(post), prev, next: next_ });
   } catch (err) { next(err); }
 });
 
@@ -494,17 +536,21 @@ function embedHandler({ drafts }) { return async (req, res, next) => {
 // GET /api/public/social/:id/thumb — miniatura en webp servida desde nuestro dominio.
 router.get('/public/social/:id/thumb', thumbLimiter, async (req, res, next) => {
   try {
+    const share = req.query.og === '1';
     let image = null;
     if (/^\d{1,9}$/.test(req.params.id)) {
-      const { rows } = await pool.query('SELECT thumbnail_url FROM social_posts WHERE id = $1 AND is_published = true', [req.params.id]);
+      const { rows } = await pool.query('SELECT thumbnail_url, external_url FROM social_posts WHERE id = $1 AND is_published = true', [req.params.id]);
       const thumbUrl = rows[0] && rows[0].thumbnail_url;
       if (thumbUrl) {
         const localId = localImageId(thumbUrl);
         if (localId) {
           const { rows: imgRows } = await pool.query('SELECT data FROM generated_images WHERE id = $1', [localId]);
-          if (imgRows[0]) {
-            image = await sharp(imgRows[0].data).resize({ width: 640, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
-          }
+          if (imgRows[0]) image = await (share ? toShareImage : toThumb)(sharp(imgRows[0].data));
+        } else if (share) {
+          // YouTube guarda además la versión grande; no todos los videos la tienen.
+          const ytId = /\/\/i\.ytimg\.com\//.test(thumbUrl) && extractYouTubeId(rows[0].external_url);
+          if (ytId) image = await cachedThumb(`https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`, toShareImage);
+          if (!image) image = await cachedThumb(thumbUrl, toShareImage);
         } else {
           image = await cachedThumb(thumbUrl);
         }
@@ -512,7 +558,7 @@ router.get('/public/social/:id/thumb', thumbLimiter, async (req, res, next) => {
     }
     if (!image) return res.status(404).json({ error: 'Miniatura no disponible' });
     res.set('Cache-Control', 'public, max-age=86400');
-    res.type('image/webp').send(image);
+    res.type(share ? 'image/jpeg' : 'image/webp').send(image);
   } catch (err) { next(err); }
 });
 
@@ -827,3 +873,4 @@ router.delete('/admin/social/:id', requireAuth, requireRole('director'), async (
 module.exports = router;
 module.exports.insertSocialPost = insertSocialPost;
 module.exports.parseDriveUrl = parseDriveUrl;
+module.exports.PROGRAM_SLUGS = PROGRAM_SLUGS;

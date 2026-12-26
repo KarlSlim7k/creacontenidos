@@ -1,6 +1,6 @@
 # Producciones por secciones y página propia por video
 
-Plan del 25-dic-2026. Fase 1 implementada en `develop` (sin publicar); fases 2 y 3 pendientes.
+Plan del 25-dic-2026. Fases 1, 2 y 3 implementadas en `develop`, sin publicar. Quedan la fase 0 y las comprobaciones en producción (depurador de Facebook y WhatsApp).
 
 **Meta:** que `/producciones` se lea por programa y que cada video tenga una URL propia, en grande y con buena vista previa al compartirlo.
 

@@ -3,16 +3,18 @@ interface Props {
   page: number;
   hasNext: boolean;
   basePath: string;
+  prevLabel?: string;
+  nextLabel?: string;
 }
 
-const { page, hasNext, basePath } = Astro.props;
+const { page, hasNext, basePath, prevLabel = 'Más recientes', nextLabel = 'Anteriores' } = Astro.props;
 const href = (n: number) => (n > 1 ? `${basePath}?pagina=${n}` : basePath);
 ---
 {(page > 1 || hasNext) && (
   <nav class="pagination" aria-label="Paginación">
-    {page > 1 && <a href={href(page - 1)} rel="prev">&larr; Más recientes</a>}
+    {page > 1 && <a href={href(page - 1)} rel="prev">&larr; {prevLabel}</a>}
     <span>Página {page}</span>
-    {hasNext && <a href={href(page + 1)} rel="next">Anteriores &rarr;</a>}
+    {hasNext && <a href={href(page + 1)} rel="next">{nextLabel} &rarr;</a>}
   </nav>
 )}
 

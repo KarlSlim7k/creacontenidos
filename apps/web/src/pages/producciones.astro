@@ -2,46 +2,60 @@
 import EditorialLayout from '../layouts/EditorialLayout.astro';
 import EmptyState from '../components/EmptyState.astro';
 import VideoCard from '../components/VideoCard.astro';
-import Pagination from '../components/Pagination.astro';
-import { creaApiOrFail, pageNumber, type SocialPost } from '../lib/api';
+import { creaApiOrFail, creaApiSafe, type SocialPost } from '../lib/api';
+import { PROGRAMAS, programaHref } from '../lib/programas';
 
-const PER_PAGE = 24;
-const page = pageNumber(Astro.url);
-// Se pide uno de más para saber si hay página siguiente.
-const { data, failed } = await creaApiOrFail<SocialPost[]>(`/api/public/social?limit=${PER_PAGE + 1}&offset=${(page - 1) * PER_PAGE}`, []);
-const posts = data.slice(0, PER_PAGE);
+const PER_SECTION = 4;
+const [{ data: latest, failed }, ...lists] = await Promise.all([
+  creaApiOrFail<SocialPost[]>('/api/public/social?limit=1', []),
+  // Uno de más: el destacado no se repite en su sección.
+  ...PROGRAMAS.map((p) => creaApiSafe<SocialPost[]>(`/api/public/social?program=${p.key}&limit=${PER_SECTION + 1}`, [])),
+]);
+const featured = latest[0];
+const sections = PROGRAMAS.map((programa, i) => {
+  const others = lists[i].filter((v) => v.id !== featured?.id);
+  // Si el destacado era el único, se repite: la sección es la puerta a su programa.
+  return { programa, videos: (others.length ? others : lists[i]).slice(0, PER_SECTION) };
+}).filter((s) => s.videos.length > 0);
 ---
 <EditorialLayout
   title="Producciones CREA"
-  description="Videos y producciones de CREA Contenidos: programas, reportajes y clips de la redacción de Perote."
+  description="Programas y videos de CREA Contenidos, hechos en Perote, Veracruz."
   noJsWarning="CREA Contenidos necesita JavaScript para mostrar el contenido. Actívalo para ver las producciones."
 >
-  <main class="container" style="padding-top:32px;padding-bottom:40px;">
-    <div class="eyebrow prod-eyebrow">PRODUCCIONES CREA</div>
-    <h1 class="prod-h1">Los videos de la redacción de Perote</h1>
-    <p class="prod-dek">Programas, videos y clips del equipo CREA.</p>
+  <main class="container prod">
+    <h1 class="prod-h1">Producciones</h1>
 
     {failed ? (
       <EmptyState title="La redacción está teniendo un detalle técnico" body="No pudimos cargar las producciones en este momento. Vuelve a intentarlo en unos minutos." />
-    ) : posts.length === 0 && page > 1 ? (
-      <EmptyState title="No hay más videos" body="Ya llegaste al final de las producciones." cta={{ href: '/producciones', label: 'Ver los más recientes' }} />
-    ) : posts.length === 0 ? (
+    ) : !featured ? (
       <EmptyState title="Aún no hay producciones" body="La redacción está preparando los videos. Vuelve pronto o escríbenos a comunidad@crea-contenidos.com." />
     ) : (
       <>
-        <h2 class="visually-hidden">Videos</h2>
-        <div class="prod-grid">
-          {posts.map((p) => <VideoCard post={p} showExternalLink />)}
-        </div>
-        <Pagination page={page} hasNext={data.length > PER_PAGE} basePath="/producciones" />
+        <section>
+          <h2 class="visually-hidden">Lo más reciente</h2>
+          <VideoCard post={featured} featured />
+        </section>
+        {sections.map(({ programa, videos }) => (
+          <section class="section-block">
+            <div class="head">
+              <h2>{programa.name}</h2>
+              <a href={programaHref(programa)} aria-label={`Ver todos: ${programa.name}`}>Ver todos &rarr;</a>
+            </div>
+            <div class="prod-grid">
+              {videos.map((v) => <VideoCard post={v} compact inProgram={programa.key !== 'none'} />)}
+            </div>
+          </section>
+        ))}
       </>
     )}
   </main>
 </EditorialLayout>
 
 <style>
-  .prod-eyebrow { font-size: 12px; margin-bottom: 8px; }
-  .prod-h1 { font-size: 32px; margin: 0 0 10px; max-width: 560px; text-wrap: balance; }
-  .prod-dek { font-size: 15px; line-height: 1.6; color: var(--text-mute); margin: 0 0 28px; max-width: 560px; }
-  .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px; }
+  .prod { padding-top: 24px; padding-bottom: 40px; }
+  .prod-h1 { font-size: 32px; margin: 0 0 20px; }
+  .prod-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (min-width: 640px) { .prod-grid { gap: 18px; } }
+  @media (min-width: 820px) { .prod-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 </style>

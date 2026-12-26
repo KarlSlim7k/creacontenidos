@@ -1,0 +1,60 @@
+---
+import EditorialLayout from '../../layouts/EditorialLayout.astro';
+import EmptyState from '../../components/EmptyState.astro';
+import VideoCard from '../../components/VideoCard.astro';
+import Pagination from '../../components/Pagination.astro';
+import { creaApiOrFail, pageNumber, OFFLINE_STATE, type SocialPost } from '../../lib/api';
+import { PROGRAMAS } from '../../lib/programas';
+
+const programa = PROGRAMAS.find((p) => p.slug === Astro.params.programa);
+if (!programa) return Astro.rewrite('/404');
+
+const PER_PAGE = 24;
+const page = pageNumber(Astro.url);
+// Se pide uno de más para saber si hay página siguiente.
+const { data, failed } = await creaApiOrFail<SocialPost[]>(`/api/public/social?program=${programa.key}&limit=${PER_PAGE + 1}&offset=${(page - 1) * PER_PAGE}`, []);
+const posts = data.slice(0, PER_PAGE);
+// Las series se leen desde el episodio 1; lo demás, del más nuevo al más viejo.
+const series = programa.key === 'wensis' || programa.key === 'cuentame';
+---
+<EditorialLayout
+  title={programa.name}
+  description={programa.description || `${programa.name}, una producción de CREA Contenidos en Perote, Veracruz.`}
+  noJsWarning="CREA Contenidos necesita JavaScript para mostrar el contenido. Actívalo para ver las producciones."
+>
+  <main class="container programa">
+    <a href="/producciones" class="programa-back">&larr; Producciones</a>
+    <h1 class="programa-h1">{programa.name}</h1>
+    {programa.description && <p class="programa-dek">{programa.description}</p>}
+
+    {failed ? (
+      <EmptyState title={OFFLINE_STATE.title} body={OFFLINE_STATE.body} />
+    ) : posts.length === 0 ? (
+      <EmptyState title="Aún no hay videos aquí" body="Estamos preparando este programa." cta={{ href: '/producciones', label: 'Ver todas las producciones' }} />
+    ) : (
+      <>
+        <h2 class="visually-hidden">Videos</h2>
+        <div class="programa-grid">
+          {posts.map((p) => <VideoCard post={p} compact inProgram={programa.key !== 'none'} />)}
+        </div>
+        <Pagination
+          page={page}
+          hasNext={data.length > PER_PAGE}
+          basePath={`/producciones/${programa.slug}`}
+          prevLabel={series ? 'Episodios anteriores' : undefined}
+          nextLabel={series ? 'Siguientes' : undefined}
+        />
+      </>
+    )}
+  </main>
+</EditorialLayout>
+
+<style>
+  .programa { padding-top: 20px; padding-bottom: 40px; }
+  .programa-back { display: inline-flex; align-items: center; min-height: 32px; font-size: 13px; color: var(--accent-text); }
+  .programa-h1 { font-size: 32px; margin: 4px 0 8px; }
+  .programa-dek { font-size: 15px; line-height: 1.6; color: var(--text-mute); margin: 0; max-width: 560px; }
+  .programa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+  @media (min-width: 640px) { .programa-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } }
+  @media (min-width: 1000px) { .programa-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+</style>
