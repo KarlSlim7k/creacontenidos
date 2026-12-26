@@ -34,7 +34,7 @@ const services = await creaApiSafe<Service[]>('/api/public/services', []);
             <p class="price">{s.price_label}</p>
             <p style="font-size:15px;color:var(--text-mute);line-height:1.5;margin:0 0 14px;">{s.description}</p>
             <ul>{(s.features || []).map((f) => <li>{f}</li>)}</ul>
-            <a href={`/estudio/contacto?interes=${encodeURIComponent(s.cta_interest || 'Otro')}`} class="btn btn-accent" style="align-self:flex-start;">Cotizar este paquete</a>
+            <a href={`/estudio/contacto?interes=${encodeURIComponent(s.cta_interest || 'Aún no sé')}`} class="btn btn-accent" style="align-self:flex-start;">Cotizar este paquete</a>
           </div>
         ))
       )}

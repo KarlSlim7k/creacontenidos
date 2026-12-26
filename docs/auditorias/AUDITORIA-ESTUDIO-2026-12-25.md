@@ -155,7 +155,7 @@ La maqueta se midió a 320, 375, 640, 768, 1280 y 1920 px: sin scroll horizontal
 8. Cifras de audiencia con fuente y periodo, sobre todo de Facebook.
 9. Fotos del foro, cámaras y equipo trabajando. Las actuales son capturas del video.
 10. Confirmar: lunes y viernes a las 8:00 pm; si el foro es físico o virtual; si cubren ligas de Xalapa y Puebla (en pantalla solo vi equipos de Perote y alrededores); si hacen podcast.
-11. PDF del media kit, si existe.
+11. PDF del media kit. Todavía no existe; lo esperas en unas semanas.
 12. Rey Birria Perote y Al Ángulo: no los marcaste, así que no se presentan como clientes. El logo de Al Ángulo sí se ve dentro del cuadro del programa. ¿Está bien?
 13. Teléfono o WhatsApp comercial, si más adelante quieres publicarlo.
 
@@ -172,7 +172,7 @@ Abre `http://localhost:4000/estudio`.
 
 ### Fase 1. Dejar de prometer de más (se puede publicar sola)
 
-> **Hecha el 25-dic-2026.** La 1.6 también cambió `notas/[slug].astro:97`. Falta correr `check:api` y `check:admin`, que necesitan Postgres.
+> **Hecha el 25-dic-2026.** La 1.6 también cambió `notas/[slug].astro:97`. `check:api`, `check:leads`, `check:admin` y `check:admin-panel` pasan con un Postgres temporal.
 
 | # | Archivo y cambio | Se acepta cuando | Verificación | Tamaño |
 |---|---|---|---|---|
@@ -188,13 +188,16 @@ Abre `http://localhost:4000/estudio`.
 
 ### Fase 2. Que escribir sea fácil
 
+> **Hecha el 25-dic-2026.** Pasan `check:leads`, `check:api`, `check:admin`, `check:admin-panel` y `check:csp`. En la 2.5, sin JavaScript el botón queda deshabilitado y se muestra el correo, porque Astro rechaza el envío nativo con 403.
+
 | # | Archivo y cambio | Se acepta cuando | Verificación | Tamaño |
 |---|---|---|---|---|
 | 2.1 | **Teléfono opcional.** Migración `061_leads_phone.sql` (`ALTER TABLE leads ADD COLUMN IF NOT EXISTS phone TEXT`); `phone: [false, 30]` en `LEAD_FIELDS` y en el INSERT de `modules/public/index.js`; `LEAD_FIELDS` y la conversión a cliente en `modules/commercial/index.js` (`clients.phone` ya existe); mostrarlo con `tel:` en `apps/admin/src/screens/comercial.ts`; agregarlo a `privacidad.astro:28` | Se guarda, se ve en Leads, pasa al cliente y sigue siendo opcional | Ampliar `check-leads.js` con y sin teléfono; `npm --prefix apps/api run check:leads` (requiere Postgres) | M |
 | 2.2 | **Formulario corto**, solo la variante Estudio de `LeadForm.astro`: nombre, correo, teléfono opcional, interés y «¿Qué negocio tienes y qué necesitas?». Se quita «Negocio o marca» (la API ya lo acepta vacío). `autocomplete="name"` y `"tel"` | Tres campos obligatorios; Comunidad no cambia | Enviar en local con la API local | S |
-| 2.3 | **Interés con una sola lista:** Campaña digital, Video, Patrocinar un programa, Publicidad en el sitio, Media kit, Aún no sé. En `LeadForm.astro`, radios en `fieldset` con `legend`; en `configuracion.ts:178` del panel, `select` con los mismos valores; un valor desconocido marca «Aún no sé» | Cada botón «Cotizar» llega con su opción marcada y el lector anuncia la pregunta | Abrir `/estudio/contacto?interes=Video` y `?interes=xyz`; `npm --prefix apps/api run check:admin-panel` | M |
+| 2.3 | **Interés con una sola lista:** Campaña digital, Video, Patrocinar un programa, Publicidad en el sitio, Aún no sé. (Media kit se agrega cuando exista.) En `LeadForm.astro`, radios en `fieldset` con `legend`; en `configuracion.ts:178` del panel, `select` con los mismos valores; sin valor o con uno desconocido se marca «Aún no sé» | Cada botón «Cotizar» llega con su opción marcada y el lector anuncia la pregunta | Abrir `/estudio/contacto?interes=Video` y `?interes=xyz`; `npm --prefix apps/api run check:admin-panel` | M |
 | 2.4 | **Errores claros** en `LeadForm.astro`: 400 dice qué campo corregir, en español; 500 y sin conexión dicen que falló el envío y muestran `estudio@crea-contenidos.com`. El texto escrito se conserva | Un 500 no pide revisar los campos | Con la API local apagada, enviar en `/estudio/contacto` | S |
 | 2.5 | **Sin JavaScript:** `method="post"` en el formulario y `<noscript>` con el correo | Los datos nunca aparecen en la dirección | Desactivar JavaScript, enviar y revisar la URL | S |
+| 2.6 | **Media kit en preparación** (confirmado el 25-dic-2026: todavía no existe). `estudio/media-kit.astro` lo dice y manda al formulario; se quitan el botón «Solicitar media kit» de `estudio/index.astro` y «Ver media kit» de `estudio/contacto.astro`. Cuando haya PDF: enlazarlo en esa página, devolver el botón y agregar «Media kit» a los intereses | Nadie puede pedir un documento que no existe | `git grep -n -i "solicitar media kit" -- apps/web/src` sin resultados | S |
 
 ### Fase 3. Rediseño (referencia: la maqueta)
 
@@ -224,4 +227,4 @@ Abre `http://localhost:4000/estudio`.
 - Que alguien reciba las notificaciones de mensajes nuevos o revise los correos. El dominio sí tiene correo configurado.
 - Vistas previas en WhatsApp y Facebook: se revisaron etiquetas e imagen, no el resultado.
 - Audiencia de Facebook y horario de las 8:00 pm. Las fechas publicadas sí son lunes y viernes, con huecos (del 5 al 17 de diciembre no hay episodios publicados).
-- `check:leads`, `check:csp`, `check:api` y `check:admin`: requieren Postgres y no se corrieron.
+

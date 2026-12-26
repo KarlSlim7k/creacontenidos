@@ -315,11 +315,12 @@ async function main() {
     // 10. Leads: alta pública → lista/estado/convertir a cliente; delete solo director.
     assert.strictEqual((await fetch(`${BASE}/api/public/leads`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: '[check] lead', email: 'check-lead@test.mx', message: 'mensaje de prueba', service_interest: 'Básico' }),
+      body: JSON.stringify({ name: '[check] lead', email: 'check-lead@test.mx', message: 'mensaje de prueba', service_interest: 'Básico', phone: '282 100 0000' }),
     })).status, 201);
     let leads = await (await fetch(`${BASE}/api/commercial/leads?status=nuevo`, { headers: auth(comercialToken) })).json();
     const lead = leads.find((l) => l.name === '[check] lead');
     assert.ok(lead, 'el lead recién creado debe aparecer en la bandeja');
+    assert.strictEqual(lead.phone, '282 100 0000', 'la bandeja debe traer el teléfono');
     assert.strictEqual((await fetch(`${BASE}/api/commercial/leads`, { headers: auth(produccionToken) })).status, 403);
     const marked = await (await fetch(`${BASE}/api/commercial/leads/${lead.id}`, {
       method: 'PATCH', headers: { ...auth(comercialToken), 'Content-Type': 'application/json' },
@@ -330,6 +331,7 @@ async function main() {
       method: 'POST', headers: auth(comercialToken),
     })).json();
     assert.strictEqual(client.pipeline_stage, 'identificado', 'convertir debe crear el cliente en identificado');
+    assert.strictEqual(client.phone, '282 100 0000', 'convertir debe pasar el teléfono al cliente');
     assert.strictEqual((await fetch(`${BASE}/api/commercial/leads/${lead.id}`, { method: 'DELETE', headers: auth(comercialToken) })).status, 403);
     assert.strictEqual((await fetch(`${BASE}/api/commercial/leads/${lead.id}`, { method: 'DELETE', headers: auth(directorToken) })).status, 204);
     await pool.query('DELETE FROM clients WHERE id = $1', [client.id]);

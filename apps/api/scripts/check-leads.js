@@ -16,6 +16,7 @@ const BASE = `http://localhost:${PORT}`;
 const VALID = {
   name: 'Lead de Prueba',
   email: 'lead@example.com',
+  phone: '282 100 0000',
   company: 'Papas del Cofre',
   service_interest: 'Branded content',
   message: 'Quiero cotizar un paquete de branded content para temporada alta.',
@@ -54,13 +55,14 @@ async function main() {
       [{ ...VALID, email: undefined }, 'email', 'sin email'],
       [{ ...VALID, email: 'no-es-un-email' }, 'email', 'email malformado'],
       [{ ...VALID, message: '   ' }, 'message', 'message vacío'],
-      [{ ...VALID, name: 'x'.repeat(201), message: 'x'.repeat(5001) }, 'name', 'campos gigantes'],
+      [{ ...VALID, name: 'x'.repeat(201), phone: '1'.repeat(31), message: 'x'.repeat(5001) }, 'name', 'campos gigantes'],
     ];
     for (const [body, field, label] of cases) {
       const res = await postLead(body);
       assert.strictEqual(res.status, 400, `${label}: esperaba 400, obtuve ${res.status}`);
       const json = await res.json();
       assert.ok(json.fields && json.fields[field], `${label}: falta detalle del campo "${field}"`);
+      if (body.phone.length > 30) assert.ok(json.fields.phone, `${label}: falta detalle del campo "phone"`);
     }
     const giant = await pool.query('SELECT 1 FROM leads WHERE length(name) > 200');
     assert.strictEqual(giant.rowCount, 0, 'un campo gigante llegó a la DB');
@@ -73,7 +75,7 @@ async function main() {
     assert.deepStrictEqual(okBody, { ok: true }, 'la respuesta de éxito debe ser exactamente {ok:true}');
     assert.strictEqual(await leadCount(), before + 1, 'el POST válido no insertó fila');
     const { rows: [row] } = await pool.query(
-      'SELECT name, email, company, service_interest, message, source_page FROM leads ORDER BY id DESC LIMIT 1'
+      'SELECT name, email, phone, company, service_interest, message, source_page FROM leads ORDER BY id DESC LIMIT 1'
     );
     assert.deepStrictEqual(row, VALID, 'la fila insertada no coincide con el payload');
   } finally {
@@ -87,11 +89,18 @@ async function main() {
     await waitForHealth(BASE);
     const before = await leadCount();
 
+    // Sin teléfono (opcional) → 201 y phone NULL. Cuenta para el límite de este proceso.
+    assert.strictEqual((await postLead({ ...VALID, phone: undefined })).status, 201, 'sin teléfono: esperaba 201');
+    const { rows: [sinTel] } = await pool.query('SELECT phone FROM leads ORDER BY id DESC LIMIT 1');
+    assert.strictEqual(sinTel.phone, null, 'sin teléfono: phone debe quedar NULL');
+    const afterNoPhone = await leadCount();
+    assert.strictEqual(afterNoPhone, before + 1, 'sin teléfono: no insertó fila');
+
     // 3. Honeypot lleno → respuesta idéntica al éxito, CERO filas nuevas.
     const res = await postLead({ ...VALID, website: 'http://spam.example' });
     assert.strictEqual(res.status, 201, 'honeypot: la respuesta debe ser idéntica al éxito');
     assert.deepStrictEqual(await res.json(), { ok: true });
-    assert.strictEqual(await leadCount(), before, 'el honeypot insertó fila');
+    assert.strictEqual(await leadCount(), afterNoPhone, 'el honeypot insertó fila');
 
     // 4. Ráfaga: rota CF-Connecting-IP como haría un atacante directo. Al no venir
     // desde un proxy Cloudflare real, la cabecera se ignora y el límite sigue aplicando.
@@ -100,7 +109,7 @@ async function main() {
       statuses.push((await postLead(VALID, { 'CF-Connecting-IP': `203.0.113.${i + 1}` })).status);
     }
     assert.ok(statuses.includes(429), `la ráfaga nunca recibió 429 (statuses: ${statuses})`);
-    assert.ok(statuses.filter((s) => s === 201).length <= 4, 'el límite estricto dejó pasar más de 5 requests');
+    assert.ok(statuses.filter((s) => s === 201).length <= 3, 'el límite estricto dejó pasar más de 5 requests');
   } finally {
     await stopApi(server);
     await pool.query("DELETE FROM leads WHERE email = 'lead@example.com'"); // limpia filas del check

@@ -91,6 +91,7 @@ export interface Lead {
   id: number;
   name: string;
   email: string;
+  phone: string | null;
   company: string | null;
   service_interest: string | null;
   message: string;

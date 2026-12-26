@@ -2,8 +2,10 @@
 import EstudioLayout from '../../layouts/EstudioLayout.astro';
 import LeadForm from '../../components/LeadForm.astro';
 
-const interes = Astro.url.searchParams.get('interes') || undefined;
-const CHIP_OPTIONS = ['Patrocinio de sección', 'Branded content', 'Tercer Tiempo', 'Publicidad display', 'Media kit', 'Otro'];
+// La misma lista está en el panel: apps/admin/src/screens/configuracion.ts.
+const CHIP_OPTIONS = ['Campaña digital', 'Video', 'Patrocinar un programa', 'Publicidad en el sitio', 'Aún no sé'];
+const pedido = Astro.url.searchParams.get('interes') ?? '';
+const interes = CHIP_OPTIONS.includes(pedido) ? pedido : 'Aún no sé';
 ---
 <EstudioLayout
   title="Contacto comercial"
@@ -25,7 +27,6 @@ const CHIP_OPTIONS = ['Patrocinio de sección', 'Branded content', 'Tercer Tiemp
           <p style="font-size:13px;color:var(--text-mute);margin:0;">Perote, Veracruz</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <a href="/estudio/media-kit" style="font-size:15px;padding:2px 0;color:var(--brand);text-decoration:underline;">Ver media kit</a>
           <a href="/estudio/servicios" style="font-size:15px;padding:2px 0;color:var(--brand);text-decoration:underline;">Ver catálogo de servicios</a>
         </div>
       </div>

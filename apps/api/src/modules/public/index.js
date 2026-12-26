@@ -163,6 +163,7 @@ const LEAD_FIELDS = {
   company: [false, 200],
   service_interest: [false, 200],
   source_page: [false, 200],
+  phone: [false, 30],
 };
 // Formato razonable, no RFC completo: algo@algo.tld sin espacios.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -207,9 +208,9 @@ router.post('/leads', leadsLimiter, async (req, res, next) => {
     const { errors, lead } = validateLead(req.body);
     if (errors) return res.status(400).json({ error: 'Datos inválidos', fields: errors });
     await pool.query(
-      `INSERT INTO leads (name, email, company, service_interest, message, source_page)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [lead.name, lead.email, lead.company, lead.service_interest, lead.message, lead.source_page]
+      `INSERT INTO leads (name, email, company, service_interest, message, source_page, phone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [lead.name, lead.email, lead.company, lead.service_interest, lead.message, lead.source_page, lead.phone]
     );
     // Sin fila ni id en la respuesta: el cliente público no necesita nada más.
     res.status(201).json({ ok: true });

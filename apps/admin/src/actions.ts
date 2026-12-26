@@ -1378,7 +1378,7 @@ export function handleSubmit(e: SubmitEvent) {
       name: q('#sv-name').value.trim(),
       price_label: q('#sv-price').value.trim(),
       description: q<HTMLTextAreaElement>('#sv-desc').value.trim(),
-      cta_interest: q('#sv-interest').value.trim() || 'Otro',
+      cta_interest: q('#sv-interest').value,
       features: q<HTMLTextAreaElement>('#sv-features').value.split('\n').map((f) => f.trim()).filter(Boolean),
       sort_order: Number(q('#sv-order').value) || 0,
       active: q('#sv-active').checked,
