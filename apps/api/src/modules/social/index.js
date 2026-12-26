@@ -97,6 +97,8 @@ function extractYouTubeId(url) {
 // si escalamos a N réplicas, mover a Redis o aceptar el duplicate-fetch.
 const cache = new Map();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+// Un bloqueo se olvida pronto: el dueño puede activar la inserción en cualquier momento.
+const BLOCKED_TTL_MS = 10 * 60 * 1000;
 
 async function fetchOembed(network, url, { force = false } = {}) {
   if (network === 'drive') return fetchDriveMeta(url);
@@ -123,7 +125,7 @@ async function fetchOembed(network, url, { force = false } = {}) {
   const key = network + '|' + targetUrl;
   const now = Date.now();
   const hit = cache.get(key);
-  if (!force && hit && now - hit.at < CACHE_TTL_MS) return hit.value;
+  if (!force && hit && now - hit.at < (hit.value.blocked ? BLOCKED_TTL_MS : CACHE_TTL_MS)) return hit.value;
 
   const endpoint = isMeta ? builder(targetUrl, metaToken) : builder(targetUrl);
   const ctrl = new AbortController();
